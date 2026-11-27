@@ -6,6 +6,7 @@ import {AbsolutePointDescriptor, PointDescriptor, MultiWayPointDescriptor, Point
 import * as parzellenReader from '#services/map/kataster/parzellenReader'
 import * as netReader from '#services/map/kataster/netReader'
 import * as gemeindeType from '#services/map/kataster/gemeindeType'
+import { findPrefixClashes } from '#services/map/kataster/areaFid';
 import * as mutterrolle from '#services/map/kataster/mutterrolle'
 import { generateUrkatasterInfo } from '#services/map/kataster/urkatasterInfoGenerator';
 import { consola } from 'consola';
@@ -246,10 +247,17 @@ export async function generateNet() {
 }
 
 export async function generateMap(gemeinde:gemeindeType.GemeindeId, writeAllPoints:boolean):Promise<void> {
+    const clashes = findPrefixClashes(gemeindeType.GEMEINDEN.map(g => g.getId()));
+    if( clashes.length > 0 ) {
+        const c = clashes[0];
+        throw new Error(`Die Gemeinden ${c.ids.join(' und ')} haben dasselbe Feature-ID-Präfix ${c.prefix}; Generierung abgebrochen`);
+    }
+
     if( gemeinde == null ) {
         await mapWriter.cleanUp();
     }
     else {
+        await mapWriter.ensureAreaFidSchema();
         await mapWriter.cleanUpGemeinde(gemeinde);
     }
     
@@ -276,6 +284,8 @@ export async function generateMap(gemeinde:gemeindeType.GemeindeId, writeAllPoin
     consola.start("Schreibe Parzellen...");
     await mapWriter.writeAreas(calculatedAreas);
     consola.success(calculatedAreas.length, "Parzellen geschrieben")
+    await mapWriter.assignAreaFids(gemeinde);
+    consola.success("Feature-IDs für Parzellen vergeben");
 
     consola.start("Berechne Gebäude");
     const calculatedBuildings:mapWriter.CalculatedBuilding[] = calculateBuildings(registry, points);

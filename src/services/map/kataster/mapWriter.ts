@@ -6,6 +6,7 @@ import { consola } from 'consola';
 import { createRawDataReader, Strasse, Bezeichnung, GeoJsonGeometry } from '#kataster/rawDataReader';
 
 import { CalculatedBuilding } from '#kataster/calculatedBuilding';
+import { gemeindePrefix, MAX_AREAS_PER_GEMEINDE, SEQUENCE_RANGE } from '#kataster/areaFid';
 
 const SRS = "7416";
 
@@ -79,6 +80,64 @@ export async function cleanUpUrkatasterInfoForGemeinde(gemeinde:gemeindeType.Gem
     }
 }
 
+
+async function createAreasView() {
+    await database.getClient().query({
+        text: `CREATE OR REPLACE VIEW kataster_areas_1826 AS 
+            SELECT k.id,k.gemeinde as gemeinde,k.flur as flur,k.nr as nr,i.flaeche as flaeche,i.reinertrag as reinertrag,i.mutterrolle as mutterrolle,i.eigentuemer as eigentuemer,i.typPlain as typPlain,k.the_geom as the_geom,k.typ as typ,i.lage as lage,i.klasse as klasse,k.fid as fid 
+            FROM kataster_gen_areas as k LEFT JOIN kataster_urkataster_info as i ON k.gemeinde=i.gemeinde AND k.flur=i.flur AND k.nr=i.nr
+            WHERE k.fortschreibung is null`
+    });
+}
+
+/**
+ * Migration für Datenbanken ohne Spalte fid: Spalte, Unique-Index und View werden idempotent angelegt.
+ */
+export async function ensureAreaFidSchema() {
+    consola.debug("Stelle Spalte fid in kataster_gen_areas sicher");
+    await database.getClient().query({
+        text: `ALTER TABLE kataster_gen_areas ADD COLUMN IF NOT EXISTS fid BIGINT;`
+    });
+    await database.getClient().query({
+        text: `CREATE UNIQUE INDEX IF NOT EXISTS kataster_gen_areas_fid_idx ON kataster_gen_areas (fid);`
+    });
+    await database.getClient().query({
+        text: `DROP VIEW IF EXISTS kataster_areas_1826;`
+    });
+    await createAreasView();
+}
+
+async function assignAreaFidsForGemeinde(gemeindeId:string) {
+    const count = await database.getClient().query({
+        text: `SELECT count(*) AS c FROM kataster_gen_areas WHERE gemeinde=$1`,
+        values: [gemeindeId]
+    });
+    if( Number(count.rows[0].c) > MAX_AREAS_PER_GEMEINDE ) {
+        throw new Error(`Gemeinde ${gemeindeId} hat ${count.rows[0].c} Parzellen, erlaubt sind höchstens ${MAX_AREAS_PER_GEMEINDE}`);
+    }
+    await database.getClient().query({
+        text: `UPDATE kataster_gen_areas a SET fid = $2::bigint * $3::bigint + r.n
+            FROM (SELECT id, row_number() OVER (ORDER BY flur, nr COLLATE "C", typ, yearFrom, yearTill,
+                    coalesce(fortschreibung,'') COLLATE "C", ST_XMin(the_geom), ST_YMin(the_geom),
+                    ST_Area(the_geom), md5(ST_AsBinary(the_geom)) COLLATE "C") AS n
+                  FROM kataster_gen_areas WHERE gemeinde=$1) r
+            WHERE a.id = r.id`,
+        values: [gemeindeId, String(gemeindePrefix(gemeindeId)), String(SEQUENCE_RANGE)]
+    });
+}
+
+export async function assignAreaFids(gemeinde:gemeindeType.GemeindeId|null) {
+    if( gemeinde != null ) {
+        await assignAreaFidsForGemeinde(gemeinde.getId());
+        return;
+    }
+    const all = await database.getClient().query({
+        text: `SELECT DISTINCT gemeinde FROM kataster_gen_areas ORDER BY gemeinde COLLATE "C"`
+    });
+    for( const row of all.rows ) {
+        await assignAreaFidsForGemeinde(row.gemeinde);
+    }
+}
 
 export async function cleanUp() {
     consola.start("Lösche existierende Datenbanktabellen...");
@@ -157,8 +216,13 @@ export async function cleanUp() {
             yearFrom SMALLINT,
             yearTill SMALLINT,
             typ SMALLINT,
-            fortschreibung VARCHAR(255)
+            fortschreibung VARCHAR(255),
+            fid BIGINT
           );`
+    });
+
+    await database.getClient().query({
+        text: `CREATE UNIQUE INDEX kataster_gen_areas_fid_idx ON kataster_gen_areas (fid);`
     });
 
     await database.getClient().query({
@@ -271,12 +335,7 @@ export async function cleanUp() {
 
     consola.debug("Erzeuge View kataster_areas_1826")
 
-    await database.getClient().query({
-        text: `CREATE OR REPLACE VIEW kataster_areas_1826 AS 
-            SELECT k.id,k.gemeinde as gemeinde,k.flur as flur,k.nr as nr,i.flaeche as flaeche,i.reinertrag as reinertrag,i.mutterrolle as mutterrolle,i.eigentuemer as eigentuemer,i.typPlain as typPlain,k.the_geom as the_geom,k.typ as typ,i.lage as lage,i.klasse as klasse 
-            FROM kataster_gen_areas as k LEFT JOIN kataster_urkataster_info as i ON k.gemeinde=i.gemeinde AND k.flur=i.flur AND k.nr=i.nr
-            WHERE k.fortschreibung is null`
-    });
+    await createAreasView();
 
     consola.debug("Erzeuge View kataster_buildings_1826")
 
