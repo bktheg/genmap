@@ -149,6 +149,7 @@ function calculateNet(net:netReader.NetPoints):Map<string,PointDescriptor> {
 }
 
 export async function generateMetadata() {
+    await mapWriter.ensureGemeindeZoomSchema();
     await mapWriter.cleanupMetadata();
 
     consola.start("Schreibe Admin-Metadaten (DB)");

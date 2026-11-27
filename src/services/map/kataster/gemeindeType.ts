@@ -1,5 +1,6 @@
 import XLSX from 'xlsx'
 import * as XslxUtils from '#utils/xslxUtils'
+import * as zoomRange from '#kataster/zoomRange'
 import { consola } from 'consola';
 import * as dotenv from 'dotenv'
 
@@ -159,7 +160,9 @@ export class GemeindeId {
         private origin:number[],
         private rotation:number,
         private pointPerGemeinde:boolean,
-        public vermessungsraster:number) {
+        public vermessungsraster:number,
+        public areasMinZoom:number,
+        public mergedMaxZoom:number) {
     }
 
     getName(): string {
@@ -255,6 +258,14 @@ export class GemeindeId {
 
     isPointPerGemeinde():boolean {
         return this.pointPerGemeinde || this.parent.isPointPerGemeinde();
+    }
+
+    getAreasMinZoom():number {
+        return this.areasMinZoom;
+    }
+
+    getMergedMaxZoom():number {
+        return this.mergedMaxZoom;
     }
 }
 
@@ -444,6 +455,8 @@ function loadGemeindenSheet(workbook:XLSX.WorkBook):void {
         const punkteProGemeinde = sheetGemeinden.readOptionalBoolean('Punkte pro Gemeinde',i,false)
         const rotation = sheetGemeinden.readOptionalNumber('Net Rotation',i)
         const vermessungsraster = sheetGemeinden.readOptionalNumber('Vermessungsraster',i)
+        const areasMinZoom = zoomRange.parseZoom(sheetGemeinden.readOptionalString('AreasMinZoom',i,''), zoomRange.DEFAULT_AREAS_MIN_ZOOM, id, 'AreasMinZoom')
+        const mergedMaxZoom = zoomRange.parseZoom(sheetGemeinden.readOptionalString('MergedMaxZoom',i,''), zoomRange.DEFAULT_MERGED_MAX_ZOOM, id, 'MergedMaxZoom')
 
         if( GEMEINDEN.find(g => g.getId() == id) ) {
             throw Error("ERROR: Gemeinde-ID doppelt vergeben: "+id)
@@ -465,7 +478,9 @@ function loadGemeindenSheet(workbook:XLSX.WorkBook):void {
             npX != null && npY != null ? [npX, npY] : null,
             rotation,
             punkteProGemeinde,
-            vermessungsraster);
+            vermessungsraster,
+            areasMinZoom,
+            mergedMaxZoom);
         bgmstr.addGemeinde(gemeinde);
         gemeinde.setExportReinertrag(exportReinertrag);
         GEMEINDEN.push(gemeinde);

@@ -6,6 +6,7 @@ import { consola } from 'consola';
 import { createRawDataReader, Strasse, Bezeichnung, GeoJsonGeometry } from '#kataster/rawDataReader';
 
 import { CalculatedBuilding } from '#kataster/calculatedBuilding';
+import * as zoomRange from '#kataster/zoomRange';
 import { gemeindePrefix, MAX_AREAS_PER_GEMEINDE, SEQUENCE_RANGE } from '#kataster/areaFid';
 
 const SRS = "7416";
@@ -105,6 +106,19 @@ export async function ensureAreaFidSchema() {
         text: `DROP VIEW IF EXISTS kataster_areas_1826;`
     });
     await createAreasView();
+}
+
+/**
+ * Migration für Datenbanken, deren kataster_metadata_gemeinden die Zoom-Spalten noch nicht hat.
+ */
+export async function ensureGemeindeZoomSchema() {
+    consola.debug("Stelle Zoom-Spalten in kataster_metadata_gemeinden sicher");
+    await database.getClient().query({
+        text: `ALTER TABLE kataster_metadata_gemeinden ADD COLUMN IF NOT EXISTS areasMinZoom SMALLINT NOT NULL DEFAULT ${zoomRange.DEFAULT_AREAS_MIN_ZOOM};`
+    });
+    await database.getClient().query({
+        text: `ALTER TABLE kataster_metadata_gemeinden ADD COLUMN IF NOT EXISTS mergedMaxZoom SMALLINT NOT NULL DEFAULT ${zoomRange.DEFAULT_MERGED_MAX_ZOOM};`
+    });
 }
 
 async function assignAreaFidsForGemeinde(gemeindeId:string) {
@@ -385,6 +399,8 @@ export async function cleanUp() {
             id VARCHAR(32),
             buergermeisterei VARCHAR(32),
             name VARCHAR(128),
+            areasMinZoom SMALLINT NOT NULL DEFAULT ${zoomRange.DEFAULT_AREAS_MIN_ZOOM},
+            mergedMaxZoom SMALLINT NOT NULL DEFAULT ${zoomRange.DEFAULT_MERGED_MAX_ZOOM},
             CONSTRAINT kataster_metadata_gemeinden_pk PRIMARY KEY (id)
           );`
     });
@@ -679,13 +695,13 @@ export async function writeMetadataGemeinden(gemeinden:gemeindeType.GemeindeId[]
 
     consola.debug("Schreibe", gemeinden.length, "Gemeinden nach kataster_metadata_gemeinden")
 
-    let query = "INSERT INTO kataster_metadata_gemeinden (id,buergermeisterei,name) VALUES ";
+    let query = "INSERT INTO kataster_metadata_gemeinden (id,buergermeisterei,name,areasMinZoom,mergedMaxZoom) VALUES ";
     let values = [];
     let idx = 1;
     let queryParts:string[] = []
     for( const a of gemeinden ) {
-        const part = "($"+(idx++)+",$"+(idx++)+",$"+(idx++)+")";
-        values.push(a.getId(), a.getParent().getId(), a.getName());
+        const part = "($"+(idx++)+",$"+(idx++)+",$"+(idx++)+",$"+(idx++)+",$"+(idx++)+")";
+        values.push(a.getId(), a.getParent().getId(), a.getName(), a.getAreasMinZoom(), a.getMergedMaxZoom());
         queryParts.push(part);
     }
 
