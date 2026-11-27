@@ -10,6 +10,7 @@ import * as unitConversion from '#kataster/unitConversion'
 import { MutterrolleTaxeKulturart } from '#kataster/mutterrolleNameListReader';
 import { NumberRangeMatcher } from '#kataster/numberRangeMatcher';
 import { lookupTaxierung } from '#kataster/kulturartenReader';
+import * as duplicateAreas from '#kataster/duplicateAreas'
 import { consola } from 'consola';
 import { Haeuserbuch, loadHaeuserbuchByGemeinde } from './haeuserbuchReader.js';
 
@@ -52,6 +53,7 @@ export async function validateMap() {
     }
     result.add(await validateParzellenGeometry())
     result.add(await validateOverlappingParzellen())
+    result.add(await validateDuplicateAreas())
 
     consola.start("Validiere Flurbuch-Parzellen")
     
@@ -168,6 +170,37 @@ async function validateOverlappingParzellen():Promise<ValidationResult> {
 
     for( const r of query.rows ) {
         result.logMessage(gemeindeType.forId(r.gemeinde), r.flur, r.nr, `Die Parzelle überlappt mindestens eine andere Parzelle (${r.overlapping})`)
+    }
+    return result
+}
+
+async function validateDuplicateAreas():Promise<ValidationResult> {
+    consola.debug("Validiere keine Fläche ist doppelt vorhanden")
+
+    const result = new ValidationResult();
+
+    const query = await database.getClient().query({
+        text: `SELECT gemeinde, flur, nr, typ, yearFrom AS "yearFrom", yearTill AS "yearTill", fortschreibung, md5(ST_AsBinary(the_geom)) AS "geometryHash"
+                FROM kataster_gen_areas`,
+    })
+
+    for( const g of duplicateAreas.findDuplicateAreas(query.rows) ) {
+        let gemeinde:gemeindeType.GemeindeId;
+        try {
+            gemeinde = gemeindeType.forId(g.gemeinde);
+        }
+        catch(e) {
+            consola.warn(`Doppelte Fläche in unbekannter Gemeinde '${g.gemeinde}' wird übersprungen`);
+            continue;
+        }
+        let message = `Fläche (Typ ${g.typ}) ist ${g.copies}-mal mit identischer Geometrie vorhanden`;
+        if( g.fortschreibung ) {
+            message += ` (Fortschreibung ${g.fortschreibung})`;
+        }
+        else if( g.yearFrom != null || g.yearTill != null ) {
+            message += ` (${g.yearFrom}–${g.yearTill})`;
+        }
+        result.logMessage(gemeinde, g.flur, g.nr, message)
     }
     return result
 }
