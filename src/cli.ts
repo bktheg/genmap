@@ -11,6 +11,7 @@ import * as autoLayerGenerator from '#kataster/autoLayerGenerator'
 import * as urkatasterInfoGenerator from '#kataster/urkatasterInfoGenerator'
 import * as gemeindeType from '#kataster/gemeindeType'
 import * as preview from '#services/preview/preview'
+import * as tileTables from '#kataster/tileTables'
 import * as tileCache from '#services/preview/tileCache'
 import { hideBin } from 'yargs/helpers'
 import * as database from '#utils/database'
@@ -79,6 +80,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     setLogLevel(argv.verbose)
     consola.start('Berechne Zusatzinfos')
     await urkatasterInfoGenerator.generateUrkatasterInfo(null)
+    await tileTables.rebuildTileTables(null)
     tileCache.invalidate()
     consola.success('fertig')
 })
@@ -86,6 +88,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     setLogLevel(argv.verbose)
     consola.start('Erzeuge Metadaten')
     await mapGenerator.generateMetadata()
+    await tileTables.rebuildTileTables(null)
     consola.success('fertig')
 })
 .command('validate', 'Erzeugt die Metadaten zur Karte (Jsons, Gemeindedefinitionen, Grenzen)', () => {}, async (argv) => {

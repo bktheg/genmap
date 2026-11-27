@@ -1,0 +1,195 @@
+import * as database from '#utils/database';
+import * as gemeindeType from '#kataster/gemeindeType';
+import { assertPostgisVersion } from '#kataster/postgisVersion';
+import { consola } from 'consola';
+
+const TILE_TABLES = ['areas', 'merged', 'buildings', 'strassen', 'bezeichnungen', 'orte', 'admin'].map(n => `kataster_tile_${n}`);
+const GEMEINDE_TABLES = TILE_TABLES.filter(t => t != 'kataster_tile_admin');
+
+function doneFlur(alias:string):string {
+    return `EXISTS (SELECT 1 FROM kataster_metadata_fluren f WHERE f.gemeinde=${alias}.gemeinde AND f.id=${alias}.flur AND f.done=true)`;
+}
+
+function doneStrasse(alias:string):string {
+    return `((${alias}.flur IS NOT NULL AND ${doneFlur(alias)}) OR (${alias}.flur IS NULL AND EXISTS (SELECT 1 FROM kataster_metadata_fluren f WHERE f.gemeinde=${alias}.gemeinde AND f.done=true)))`;
+}
+
+function orderGeom(alias:string):string {
+    return `md5(ST_AsBinary(${alias}.the_geom)) COLLATE "C"`;
+}
+
+const GEMEINDE_KEY = 'PRIMARY KEY (gemeinde, rid)';
+
+const BEZEICHNUNG_COLUMNS = `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, name VARCHAR(255), typ SMALLINT, geom geometry(Point,3857), ${GEMEINDE_KEY}`;
+
+const TABLE_DEFINITIONS:{[table:string]:string} = {
+    kataster_tile_areas: `fid BIGINT NOT NULL, gemeinde VARCHAR(64), flur SMALLINT, flurstueck VARCHAR(30), flaeche VARCHAR(128), eigentuemer VARCHAR(128), artikel VARCHAR(8), typplain VARCHAR(64), typ SMALLINT, geom geometry(Polygon,3857), PRIMARY KEY (fid)`,
+    kataster_tile_merged: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, typ SMALLINT, geom geometry(Geometry,3857), ${GEMEINDE_KEY}`,
+    kataster_tile_buildings: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, flurstueck VARCHAR(30), bezeichnung VARCHAR(64), typ VARCHAR(64), hnr VARCHAR(16), geom geometry(Polygon,3857), ${GEMEINDE_KEY}`,
+    kataster_tile_strassen: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, name VARCHAR(255), geom geometry(LineString,3857), ${GEMEINDE_KEY}`,
+    kataster_tile_bezeichnungen: BEZEICHNUNG_COLUMNS,
+    kataster_tile_orte: BEZEICHNUNG_COLUMNS,
+    kataster_tile_admin: `kreis VARCHAR(32) NOT NULL, id VARCHAR(32) NOT NULL, type VARCHAR(32) NOT NULL, name VARCHAR(32), geom geometry(Geometry,3857), PRIMARY KEY (type, id)`
+};
+
+export async function ensureTileTables():Promise<void> {
+    const client = database.getClient();
+    const version = await client.query({ text: 'SELECT postgis_lib_version() AS v' });
+    assertPostgisVersion(version.rows[0].v);
+
+    for( const table of TILE_TABLES ) {
+        await client.query({ text: `CREATE TABLE IF NOT EXISTS ${table} (${TABLE_DEFINITIONS[table]})` });
+        await client.query({ text: `CREATE INDEX IF NOT EXISTS ${table}_geo_idx ON ${table} USING GIST (geom)` });
+    }
+    await client.query({ text: `CREATE INDEX IF NOT EXISTS kataster_tile_admin_kreis_idx ON kataster_tile_admin (kreis)` });
+}
+
+export async function dropTileTables():Promise<void> {
+    for( const table of TILE_TABLES ) {
+        await database.getClient().query({ text: `DROP TABLE IF EXISTS ${table}` });
+    }
+}
+
+async function countAreasWithoutFid(gemeinde:string):Promise<number> {
+    const result = await database.getClient().query({
+        text: `SELECT count(*) AS n FROM kataster_gen_areas WHERE gemeinde=$1 AND fid IS NULL`,
+        values: [gemeinde]
+    });
+    return parseInt(result.rows[0].n, 10);
+}
+
+async function rebuildGemeinde(gemeinde:string):Promise<void> {
+    const client = database.getClient();
+    const values = [gemeinde];
+
+    for( const table of GEMEINDE_TABLES ) {
+        await client.query({ text: `DELETE FROM ${table} WHERE gemeinde=$1`, values });
+    }
+
+    await client.query({
+        text: `INSERT INTO kataster_tile_areas (fid, gemeinde, flur, flurstueck, flaeche, eigentuemer, artikel, typplain, typ, geom)
+            SELECT a.fid, a.gemeinde, a.flur, a.nr, a.flaeche, a.eigentuemer, a.mutterrolle, a.typplain, a.typ, ST_Transform(a.the_geom,3857)
+            FROM kataster_areas_1826 a WHERE a.gemeinde=$1 AND ${doneFlur('a')}`,
+        values
+    });
+
+    await client.query({
+        text: `INSERT INTO kataster_tile_merged (gemeinde, rid, flur, typ, geom)
+            SELECT gemeinde, (row_number() OVER (ORDER BY flur, typ))::integer, flur, typ, geom
+            FROM (SELECT gemeinde, flur, typ, ST_Normalize(ST_Union(geom ORDER BY fid)) AS geom
+                FROM kataster_tile_areas WHERE gemeinde=$1 GROUP BY gemeinde, flur, typ) m`,
+        values
+    });
+
+    await client.query({
+        text: `INSERT INTO kataster_tile_buildings (gemeinde, rid, flur, flurstueck, bezeichnung, typ, hnr, geom)
+            SELECT b.gemeinde,
+                (row_number() OVER (ORDER BY b.flur, b.nr COLLATE "C", b.typ COLLATE "C", b.bezeichnung COLLATE "C", b.hnr COLLATE "C", ${orderGeom('b')}))::integer,
+                b.flur, b.nr, b.bezeichnung, b.typ, b.hnr, ST_Transform(b.the_geom,3857)
+            FROM kataster_gen_buildings b
+            WHERE b.gemeinde=$1 AND b.yearfrom<=1825 AND b.yeartill>=1825 AND ${doneFlur('b')}`,
+        values
+    });
+
+    await client.query({
+        text: `INSERT INTO kataster_tile_strassen (gemeinde, rid, name, geom)
+            SELECT s.gemeinde, (row_number() OVER (ORDER BY s.name COLLATE "C", ${orderGeom('s')}))::integer, s.name, ST_Transform(s.the_geom,3857)
+            FROM kataster_gen_strassen s WHERE s.gemeinde=$1 AND ${doneStrasse('s')}`,
+        values
+    });
+
+    const bezeichnungSelect = (filter:string) => `SELECT b.gemeinde, (row_number() OVER (ORDER BY b.flur, b.name COLLATE "C", ${orderGeom('b')}))::integer, b.flur, b.name, b.typ, ST_Transform(b.the_geom,3857)
+            FROM kataster_gen_bezeichnungen b WHERE b.gemeinde=$1 AND ${filter} AND ${doneFlur('b')}`;
+    await client.query({
+        text: `INSERT INTO kataster_tile_bezeichnungen (gemeinde, rid, flur, name, typ, geom) ${bezeichnungSelect('(b.typ IS NULL OR b.typ=0)')}`,
+        values
+    });
+    await client.query({
+        text: `INSERT INTO kataster_tile_orte (gemeinde, rid, flur, name, typ, geom) ${bezeichnungSelect('b.typ=1')}`,
+        values
+    });
+}
+
+async function rebuildKreis(kreis:string):Promise<void> {
+    const client = database.getClient();
+    await client.query({ text: `DELETE FROM kataster_tile_admin WHERE kreis=$1`, values: [kreis] });
+    await client.query({
+        text: `INSERT INTO kataster_tile_admin (kreis, id, type, name, geom)
+            SELECT $1, a.id, a.type, a.name, ST_Normalize(ST_Transform(a.the_geom,3857))
+            FROM kataster_gen_admin a
+            JOIN kataster_metadata_gemeinden g ON g.id=a.id
+            JOIN kataster_metadata_buergermeistereien b ON b.id=g.buergermeisterei
+            WHERE a.type='gemeinde' AND b.kreis=$1
+            UNION ALL
+            SELECT $1, a.id, a.type, a.name, ST_Normalize(ST_Transform(a.the_geom,3857))
+            FROM kataster_gen_admin a
+            JOIN kataster_metadata_buergermeistereien b ON b.id=a.id
+            WHERE a.type='buergermeisterei' AND b.kreis=$1
+            UNION ALL
+            SELECT $1, a.id, a.type, a.name, ST_Normalize(ST_Transform(a.the_geom,3857))
+            FROM kataster_gen_admin a
+            WHERE a.type='kreis' AND a.id=$1`,
+        values: [kreis]
+    });
+}
+
+export async function rebuildTileTables(gemeinde:gemeindeType.GemeindeId|null):Promise<void> {
+    await ensureTileTables();
+    const client = database.getClient();
+
+    const gemeinden = gemeinde != null
+        ? [gemeinde]
+        : gemeindeType.GEMEINDEN.filter(g => g.isPartsDone()).sort((a, b) => a.getId() < b.getId() ? -1 : (a.getId() > b.getId() ? 1 : 0));
+
+    if( gemeinde == null ) {
+        const ids = gemeinden.map(g => g.getId());
+        for( const table of GEMEINDE_TABLES ) {
+            await client.query({ text: `DELETE FROM ${table} WHERE gemeinde <> ALL($1::text[])`, values: [ids] });
+        }
+    }
+
+    for( const g of gemeinden ) {
+        const id = g.getId();
+        consola.start(`Erzeuge Tile-Tabellen für Gemeinde ${id}`);
+        const missing = await countAreasWithoutFid(id);
+        if( missing > 0 ) {
+            const message = `Gemeinde ${id} hat ${missing} Parzellen ohne fid; bitte "genmap generate ${id}" ausführen`;
+            if( gemeinde != null ) {
+                throw new Error(message);
+            }
+            consola.warn(message);
+            continue;
+        }
+        try {
+            await rebuildGemeinde(id);
+        }
+        catch( e ) {
+            consola.error(`Tile-Tabellen für Gemeinde ${id} unvollständig, bitte erneut ausführen`);
+            throw e;
+        }
+    }
+
+    const kreise = new Set<string>();
+    if( gemeinde != null ) {
+        kreise.add(gemeinde.getParent().getKreis().getId());
+    }
+    else {
+        for( const k of gemeindeType.KREISE ) {
+            if( k.isPartsDone() ) {
+                kreise.add(k.getId());
+            }
+        }
+        const existing = await client.query({ text: `SELECT DISTINCT kreis FROM kataster_tile_admin` });
+        for( const row of existing.rows ) {
+            kreise.add(row.kreis);
+        }
+    }
+    for( const k of Array.from(kreise).sort() ) {
+        await rebuildKreis(k);
+    }
+
+    for( const table of TILE_TABLES ) {
+        await client.query({ text: `ANALYZE ${table}` });
+    }
+    consola.success('Tile-Tabellen erzeugt');
+}

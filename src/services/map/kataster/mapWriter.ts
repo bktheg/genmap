@@ -7,6 +7,7 @@ import { createRawDataReader, Strasse, Bezeichnung, GeoJsonGeometry } from '#kat
 
 import { CalculatedBuilding } from '#kataster/calculatedBuilding';
 import * as zoomRange from '#kataster/zoomRange';
+import * as tileTables from '#kataster/tileTables';
 import { gemeindePrefix, MAX_AREAS_PER_GEMEINDE, SEQUENCE_RANGE } from '#kataster/areaFid';
 
 const SRS = "7416";
@@ -197,6 +198,7 @@ export async function cleanUp() {
     await database.getClient().query({
         text: `DROP TABLE IF EXISTS kataster_metadata_kreise;`
     });
+    await tileTables.dropTileTables();
 
     consola.start("Erzeuge neue Datenbanktabellen...");
 

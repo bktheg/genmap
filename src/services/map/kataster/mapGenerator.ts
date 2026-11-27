@@ -7,6 +7,7 @@ import * as parzellenReader from '#services/map/kataster/parzellenReader'
 import * as netReader from '#services/map/kataster/netReader'
 import * as gemeindeType from '#services/map/kataster/gemeindeType'
 import { findPrefixClashes } from '#services/map/kataster/areaFid';
+import * as tileTables from '#services/map/kataster/tileTables'
 import * as mutterrolle from '#services/map/kataster/mutterrolle'
 import { generateUrkatasterInfo } from '#services/map/kataster/urkatasterInfoGenerator';
 import { consola } from 'consola';
@@ -328,6 +329,8 @@ export async function generateMap(gemeinde:gemeindeType.GemeindeId, writeAllPoin
     if( gemeinde == null ) {
         await generateMetadata();
     }
+
+    await tileTables.rebuildTileTables(gemeinde);
 }
 
 function solveLocalCoordinateSystems(points:Map<string,PointDescriptor>):void {
