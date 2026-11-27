@@ -181,7 +181,7 @@ async function validateDuplicateAreas():Promise<ValidationResult> {
 
     const query = await database.getClient().query({
         text: `SELECT gemeinde, flur, nr, typ, yearFrom AS "yearFrom", yearTill AS "yearTill", fortschreibung, md5(ST_AsBinary(the_geom)) AS "geometryHash"
-                FROM kataster_gen_areas`,
+                FROM kataster_gen_areas WHERE the_geom IS NOT NULL`,
     })
 
     for( const g of duplicateAreas.findDuplicateAreas(query.rows) ) {
@@ -197,7 +197,7 @@ async function validateDuplicateAreas():Promise<ValidationResult> {
         if( g.fortschreibung ) {
             message += ` (Fortschreibung ${g.fortschreibung})`;
         }
-        else if( g.yearFrom != null || g.yearTill != null ) {
+        else if( g.yearFrom != null && g.yearTill != null ) {
             message += ` (${g.yearFrom}–${g.yearTill})`;
         }
         result.logMessage(gemeinde, g.flur, g.nr, message)
