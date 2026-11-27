@@ -108,8 +108,10 @@ function mapKartendarstellung(str:string):AreaTyp {
     case 'unbekannt':
         return AreaTyp.Unbekannt
     case 'huetung':
+    case 'hütung':
         return AreaTyp.Huetung
     case 'bruecke':
+    case 'brücke':
         return AreaTyp.Bruecke
     case 'heide':
         return AreaTyp.Heide
