@@ -21,7 +21,13 @@ export function getClient():pg.Client {
 export async function getWorkerClients(count:number):Promise<pg.Client[]> {
     while( workerClients.length < count ) {
         const worker = new pg.Client()
-        await worker.connect()
+        try {
+            await worker.connect()
+        }
+        catch( e ) {
+            await closeWorkerClients()
+            throw e
+        }
         workerClients.push(worker)
     }
     return workerClients.slice(0, count)
@@ -30,11 +36,16 @@ export async function getWorkerClients(count:number):Promise<pg.Client[]> {
 export async function closeWorkerClients():Promise<void> {
     const clients = workerClients
     workerClients = []
-    await Promise.all(clients.map(c => c.end()))
+    const results = await Promise.allSettled(clients.map(c => c.end()))
+    results.forEach(r => {
+        if( r.status == 'rejected' ) {
+            consola.error('Worker-Verbindung konnte nicht sauber geschlossen werden', r.reason)
+        }
+    })
 }
 
 export function close() {
-    closeWorkerClients().catch(console.error)
+    closeWorkerClients()
     if( client ) {
         client.end()
         client = null

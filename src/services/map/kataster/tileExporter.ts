@@ -50,13 +50,19 @@ export async function tileDataBounds():Promise<number[]> {
 
 function isInside(parent:string, child:string):boolean {
     const rel = path.relative(parent, child);
-    return !rel.startsWith('..') && !path.isAbsolute(rel);
+    return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
 }
 
 function checkOutDir(outDir:string):void {
+    if( !process.env.KATASTER_PATH ) {
+        throw new Error('KATASTER_PATH ist nicht gesetzt');
+    }
     const tilesets = path.resolve(process.env.KATASTER_PATH, 'tilesets');
     if( isInside(tilesets, outDir) ) {
         throw new Error(`Der Zielordner ${outDir} liegt in ${tilesets}; dieser Ordner wird vom Upload-Skript mit --delete synchronisiert und darf nicht beschrieben werden`);
+    }
+    if( isInside(outDir, tilesets) ) {
+        throw new Error(`Der Zielordner ${outDir} enthält ${tilesets}; dieser Ordner würde beim Ersetzen des Exports gelöscht`);
     }
     if( fs.existsSync(outDir) ) {
         if( !fs.statSync(outDir).isDirectory() ) {
@@ -101,14 +107,16 @@ export async function exportTiles(outDir:string):Promise<ExportResult> {
     let largest:TileSize = null;
     let descendedEmpty = 0;
 
-    const clients = await database.getWorkerClients(WORKERS);
     try {
+        const clients = await database.getWorkerClients(WORKERS);
         let level:number[][] = [[0, 0, 0]];
         for( let z = 0; z <= MAX_ZOOM; z++ ) {
             const results:{ gz:Buffer, descend:boolean, emptyDescend:boolean }[] = new Array(level.length);
             let cursor = 0;
-            await Promise.all(clients.map(async client => {
-                while( cursor < level.length ) {
+            let aborted = false;
+            const settled = await Promise.allSettled(clients.map(async client => {
+              try {
+                while( cursor < level.length && !aborted ) {
                     const i = cursor++;
                     const t = level[i];
                     const raw = await renderTile(t[0], t[1], t[2], null, client);
@@ -126,7 +134,16 @@ export async function exportTiles(outDir:string):Promise<ExportResult> {
                         results[i] = { gz: null, descend: false, emptyDescend: false };
                     }
                 }
+              }
+              catch( e ) {
+                aborted = true;
+                throw e;
+              }
             }));
+            const rejected = settled.find(s => s.status == 'rejected') as PromiseRejectedResult;
+            if( rejected != null ) {
+                throw rejected.reason;
+            }
             const next:number[][] = [];
             let count = 0;
             results.forEach((r, i) => {
@@ -158,24 +175,48 @@ export async function exportTiles(outDir:string):Promise<ExportResult> {
             consola.info(`z${z}: ${count} Kacheln`);
             level = next;
         }
+        const bounds = await tileDataBounds();
+        fs.writeFileSync(path.join(newDir, 'tilejson.json'), tilejsonText(buildTilejson('{{SERVER_URL}}', bounds)));
+    }
+    catch( e ) {
+        fs.rmSync(newDir, { recursive: true, force: true });
+        throw e;
     }
     finally {
         await database.closeWorkerClients();
     }
 
-    const bounds = await tileDataBounds();
-    fs.writeFileSync(path.join(newDir, 'tilejson.json'), tilejsonText(buildTilejson('{{SERVER_URL}}', bounds)));
-
+    const oldDir = outDir + '.old';
+    let movedAside = false;
     try {
-        fs.rmSync(outDir, { recursive: true, force: true });
+        fs.rmSync(oldDir, { recursive: true, force: true });
+        if( fs.existsSync(outDir) ) {
+            fs.renameSync(outDir, oldDir);
+            movedAside = true;
+        }
         fs.renameSync(newDir, outDir);
     }
     catch( e ) {
+        if( movedAside && !fs.existsSync(outDir) ) {
+            try {
+                fs.renameSync(oldDir, outDir);
+            }
+            catch( restoreError ) {
+                consola.error(`Der vorherige Export liegt noch in ${oldDir}`);
+            }
+        }
         throw new Error(`Der Export liegt vollständig in ${newDir}, konnte aber nicht nach ${outDir} verschoben werden (${e.message}); vermutlich hält ein Programm eine Datei offen`);
+    }
+    try {
+        fs.rmSync(oldDir, { recursive: true, force: true });
+    }
+    catch( e ) {
+        consola.warn(`Der vorherige Export in ${oldDir} konnte nicht gelöscht werden: ${e.message}`);
     }
 
     reportSizes(warnings, failures);
     const seconds = Math.round((Date.now() - started) / 1000);
+    perZoom.forEach((n, z) => consola.info(`z${z}: ${n} Kacheln`));
     consola.info(`Kacheln gesamt: ${tiles}, ${(totalBytes / 1024 / 1024).toFixed(1)} MB gzip, ${descendedEmpty} leere Kacheln mit tieferen Daten, ${seconds} s`);
     if( largest != null ) {
         consola.info(`Größte Kachel: ${largest.z}/${largest.x}/${largest.y} mit ${kb(largest.bytes)} KB`);

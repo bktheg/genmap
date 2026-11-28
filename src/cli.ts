@@ -113,6 +113,9 @@ const parsedArgs = yargs.default(hideBin(process.argv))
 }, async (argv) => {
     setLogLevel(argv.verbose)
     consola.start('Exportiere Kacheln')
+    if( !process.env.KATASTER_PATH ) {
+        throw new Error('KATASTER_PATH ist nicht gesetzt')
+    }
     const outDir = argv.out ?? path.join(process.env.KATASTER_PATH, 'out_tiles', 'kataster1826')
     const result = await tileExporter.exportTiles(outDir)
     if( result.failures.length > 0 ) {

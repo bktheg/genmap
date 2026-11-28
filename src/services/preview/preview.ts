@@ -5,9 +5,11 @@ import logger from 'morgan';
 import { buildTilejson } from '#kataster/tileLayers';
 import { tileDataBounds } from '#kataster/tileExporter';
 import vectortiles from '#services/preview/vectortiles';
+import { consola } from 'consola';
 
 const katasterPath = process.env.KATASTER_PATH
 const port = process.env.PREVIEW_PORT || 9000
+let boundsFallbackLogged = false
 
 export function start():void {
     var app = express();
@@ -46,7 +48,10 @@ export function start():void {
             bounds = await tileDataBounds();
         }
         catch (e) {
-            console.log(`tilejson mit Weltausdehnung: ${e.message}`);
+            if (!boundsFallbackLogged) {
+                boundsFallbackLogged = true;
+                consola.warn(`tilejson mit Weltausdehnung: ${e.message}`);
+            }
         }
         res.json(buildTilejson(`${req.protocol}://${req.get('host')}`, bounds, 'tiles'));
     });
