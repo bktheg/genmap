@@ -89,6 +89,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     consola.start('Erzeuge Metadaten')
     await mapGenerator.generateMetadata()
     await tileTables.rebuildTileTables(null)
+    tileCache.invalidate()
     consola.success('fertig')
 })
 .command('validate', 'Erzeugt die Metadaten zur Karte (Jsons, Gemeindedefinitionen, Grenzen)', () => {}, async (argv) => {
