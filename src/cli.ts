@@ -13,6 +13,7 @@ import * as gemeindeType from '#kataster/gemeindeType'
 import * as preview from '#services/preview/preview'
 import * as tileTables from '#kataster/tileTables'
 import * as tileExporter from '#kataster/tileExporter'
+import * as contribution from '#services/publish/contribution/contribution'
 import * as tileCache from '#services/preview/tileCache'
 import * as accessProbe from '#services/publish/store/accessProbe'
 import * as publishConfig from '#services/publish/store/publishConfig'
@@ -165,6 +166,20 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     }
     finally {
         s3Client.destroyStore()
+    }
+})
+.command('publish-prepare <kreise>', 'Erzeugt die Kacheln eines oder mehrerer Kreise lokal (Standard: KATASTER_PATH/out_kreise/<kreis>)', (yargs) => {
+    return yargs.positional('kreise', {
+        type: 'string',
+        describe: 'Kreis-Id(s), kommagetrennt'
+    })
+}, async (argv) => {
+    setLogLevel(argv.verbose)
+    const kreise = publishConfig.validateKreisIds(argv.kreise as string)
+    consola.start('Erzeuge Beitrag')
+    const result = await contribution.prepareContributions(kreise)
+    if( result.failures.length > 0 ) {
+        process.exitCode = 1
     }
 })
 .option('verbose', {

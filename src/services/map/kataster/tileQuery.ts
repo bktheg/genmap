@@ -1,5 +1,12 @@
 import type { TileLayer } from '#kataster/tileLayers';
 
+export function kreisPredicate(layer:TileLayer, alias:string, param:number):string {
+    if( layer.scope == 'admin' ) {
+        return `${alias}.kreis = $${param}`;
+    }
+    return `${alias}.gemeinde IN (SELECT g2.id FROM kataster_metadata_gemeinden g2 JOIN kataster_metadata_buergermeistereien b ON b.id = g2.buergermeisterei WHERE b.kreis = $${param})`;
+}
+
 export function buildLayerSql(layer:TileLayer, withKreis:boolean, doneOnly:boolean, extent:number, buffer:number):{ text:string, extraParam:number } {
     let next = layer.simplify ? 5 : 4;
     let join = '';
@@ -25,12 +32,7 @@ export function buildLayerSql(layer:TileLayer, withKreis:boolean, doneOnly:boole
     }
     if( withKreis ) {
         const kreisParam = next++;
-        if( layer.scope == 'admin' ) {
-            where.push(`t.kreis = $${kreisParam}`);
-        }
-        else {
-            where.push(`t.gemeinde IN (SELECT g2.id FROM kataster_metadata_gemeinden g2 JOIN kataster_metadata_buergermeistereien b ON b.id = g2.buergermeisterei WHERE b.kreis = $${kreisParam})`);
-        }
+        where.push(kreisPredicate(layer, 't', kreisParam));
     }
 
     const geom = layer.simplify ? 'CASE WHEN $4::float8 > 0 THEN ST_SimplifyPreserveTopology(t.geom, $4::float8) ELSE t.geom END' : 't.geom';

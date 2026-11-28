@@ -30,4 +30,33 @@ describe('tileQuery', function () {
             expect(sql.text).to.contain('1234').and.to.contain('56');
         });
     });
+
+    describe('kreisPredicate', function () {
+        var gemeindeLayer = layers.LAYERS[0];
+        var adminLayer = layers.LAYERS.filter(function (l) { return l.scope == 'admin'; })[0];
+
+        it('should filter the admin layer by its kreis column', function () {
+            expect(query.kreisPredicate(adminLayer, 't', 4)).to.equal('t.kreis = $4');
+            expect(query.kreisPredicate(adminLayer, 'x', 7)).to.equal('x.kreis = $7');
+        });
+
+        it('should filter the Gemeinde layers by the Gemeinden of the Kreis', function () {
+            var p = query.kreisPredicate(gemeindeLayer, 't', 6);
+            expect(p).to.match(/^t\.gemeinde IN \(SELECT g2\.id FROM kataster_metadata_gemeinden g2 JOIN kataster_metadata_buergermeistereien b ON b\.id = g2\.buergermeisterei WHERE b\.kreis = \$6\)$/);
+        });
+
+        layers.LAYERS.forEach(function (layer) {
+            it('should be exactly what buildLayerSql uses for ' + layer.name, function () {
+                var sql = query.buildLayerSql(layer, true, false, layers.TILE_EXTENT, layers.TILE_BUFFER);
+                var param = layer.simplify ? 5 : 4;
+                if( layer.zoomRule != null ) {
+                    param++;
+                }
+                if( layer.thinFullZoom != null ) {
+                    param++;
+                }
+                expect(sql.text).to.contain(query.kreisPredicate(layer, 't', param));
+            });
+        });
+    });
 });
