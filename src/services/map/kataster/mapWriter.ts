@@ -147,7 +147,7 @@ export async function assignAreaFids(gemeinde:gemeindeType.GemeindeId|null) {
         return;
     }
     const all = await database.getClient().query({
-        text: `SELECT DISTINCT gemeinde FROM kataster_gen_areas ORDER BY gemeinde COLLATE "C"`
+        text: `SELECT gemeinde FROM kataster_gen_areas GROUP BY gemeinde ORDER BY gemeinde COLLATE "C"`
     });
     for( const row of all.rows ) {
         await assignAreaFidsForGemeinde(row.gemeinde);
