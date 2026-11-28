@@ -1,0 +1,84 @@
+export const PUBLISH_VARIABLES:{ name:string, purpose:string }[] = [
+    { name: 'AWS_ACCESS_KEY_ID', purpose: 'Zugangsschlüssel' },
+    { name: 'AWS_SECRET_ACCESS_KEY', purpose: 'geheimes Passwort zum Zugangsschlüssel' },
+    { name: 'AWS_REGION', purpose: 'Standort des Speichers' },
+    { name: 'AWS_PUBLIC_BUCKET', purpose: 'Name des öffentlichen Speichers' },
+    { name: 'AWS_CLOUDFRONT_DISTRIBUTION_ID', purpose: 'Kennung der Auslieferung (CloudFront)' },
+    { name: 'SERVER_URL', purpose: 'Internetadresse der veröffentlichten Karte' }
+]
+
+export interface PublishConfig {
+    accessKeyId:string
+    secretAccessKey:string
+    region:string
+    publicBucket:string
+    distributionId:string
+    serverUrl:string
+}
+
+type Environment = { [key:string]:string|undefined }
+
+export function missingVariables(env:Environment):string[] {
+    return PUBLISH_VARIABLES
+        .map(v => v.name)
+        .filter(name => {
+            const value = env[name]
+            return value === undefined || value === null || value.trim() === ''
+        })
+}
+
+export function readPublishConfig(env:Environment):PublishConfig {
+    const missing = missingVariables(env)
+    if( missing.length > 0 ) {
+        throw new Error('Für das Veröffentlichen fehlen Einträge in der .env-Datei: ' + missing.join(', '))
+    }
+
+    const serverUrl = env.SERVER_URL.trim().replace(/\/+$/, '')
+    if( !/^https?:\/\/[^\/\s]+/.test(serverUrl) ) {
+        throw new Error('SERVER_URL in der .env-Datei muss mit http:// oder https:// beginnen und eine Adresse enthalten')
+    }
+    const region = env.AWS_REGION.trim()
+    if( !/^[a-z0-9-]+$/.test(region) ) {
+        throw new Error('AWS_REGION in der .env-Datei ist ungültig (erwartet z. B. eu-west-1, nur Kleinbuchstaben, Ziffern und "-")')
+    }
+    const bucket = env.AWS_PUBLIC_BUCKET.trim()
+    if( /[\/:\s]/.test(bucket) ) {
+        throw new Error('AWS_PUBLIC_BUCKET in der .env-Datei darf nur den Namen des Speichers enthalten, ohne "s3://" und ohne "/"')
+    }
+
+    return {
+        accessKeyId: env.AWS_ACCESS_KEY_ID.trim(),
+        secretAccessKey: env.AWS_SECRET_ACCESS_KEY.trim(),
+        region,
+        publicBucket: bucket,
+        distributionId: env.AWS_CLOUDFRONT_DISTRIBUTION_ID.trim(),
+        serverUrl
+    }
+}
+
+export function maskKeyId(id:string):string {
+    if( id.length < 12 ) {
+        return '…' + id.slice(-4)
+    }
+    return id.slice(0, 4) + '…' + id.slice(-4)
+}
+
+export function overriddenVariables(fileValues:Environment, env:Environment):string[] {
+    return PUBLISH_VARIABLES
+        .map(v => v.name)
+        .filter(name => {
+            const fromFile = fileValues[name]
+            return fromFile !== undefined && fromFile.trim() !== '' && env[name] !== undefined && env[name].trim() !== fromFile.trim()
+        })
+}
+
+export function validateKreisIds(value:string | string[]):string[] {
+    const text = Array.isArray(value) ? value.join(',') : value
+    const ids = text.split(',').map(id => id.trim())
+    ids.forEach(id => {
+        if( !/^[a-z0-9_-]+$/.test(id) ) {
+            throw new Error('Ungültige Kreis-Id "' + id + '": erlaubt sind nur Kleinbuchstaben, Ziffern, "-" und "_" (kommagetrennt, ohne leere Einträge)')
+        }
+    })
+    return ids.filter((id, index) => ids.indexOf(id) === index)
+}

@@ -17,6 +17,7 @@
           "#utils*": ["services/utils*.js"]
       },
       "allowJs": false,
+      "skipLibCheck": true,
       "lib": ["es2017"],
       
       "noImplicitAny":false,

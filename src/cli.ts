@@ -14,9 +14,13 @@ import * as preview from '#services/preview/preview'
 import * as tileTables from '#kataster/tileTables'
 import * as tileExporter from '#kataster/tileExporter'
 import * as tileCache from '#services/preview/tileCache'
+import * as accessProbe from '#services/publish/store/accessProbe'
+import * as publishConfig from '#services/publish/store/publishConfig'
+import * as s3Client from '#services/publish/store/s3Client'
 import { hideBin } from 'yargs/helpers'
 import * as database from '#utils/database'
 import * as path from 'path'
+import * as fs from 'fs'
 
 const parsedArgs = yargs.default(hideBin(process.argv))
 .command('prepare [gemeinde]', 'Bereitet die Rohdaten aus QGIS für die Kartengenerierung vor für eine bestimmte Gemeinde oder alle Gemeinden', (yargs) => {
@@ -122,6 +126,47 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         process.exitCode = 1
     }
 })
+.command('publish-check', 'Prüft die Zugangsdaten und Berechtigungen für das Veröffentlichen, ohne etwas zu verändern', (yargs) => {
+    return yargs.option('kreis', {
+        type: 'string',
+        description: 'Kreis-Id(s), kommagetrennt, deren Schreibrecht geprüft werden soll'
+    })
+}, async (argv) => {
+    setLogLevel(argv.verbose)
+    consola.start('Prüfe Zugang zum Veröffentlichen')
+    warnAboutOverriddenVariables()
+    const store = s3Client.getStore()
+    try {
+        const kreise = argv.kreis !== undefined ? publishConfig.validateKreisIds(argv.kreis as string | string[]) : []
+        consola.info('Zugangsschlüssel: ' + publishConfig.maskKeyId(store.config.accessKeyId))
+        consola.info('Region: ' + store.config.region)
+
+        const report = await accessProbe.checkAccess(store, kreise)
+        let failed = 0
+        for( const check of report.checks ) {
+            if( check.ok ) {
+                consola.success(check.name)
+            }
+            else {
+                failed++
+                consola.error(check.name + ': ' + check.message)
+            }
+        }
+        if( kreise.length === 0 ) {
+            consola.info('Schreiben der Kreis-Übersicht: nicht geprüft (kein Kreis angegeben)')
+        }
+        if( failed > 0 ) {
+            consola.error(failed + (failed === 1 ? ' Prüfung ist' : ' Prüfungen sind') + ' fehlgeschlagen' + (report.stoppedEarly ? ' (weitere Prüfungen wurden abgebrochen)' : ''))
+            process.exitCode = 1
+        }
+        else {
+            consola.success('Alles in Ordnung: Veröffentlichen ist möglich.')
+        }
+    }
+    finally {
+        s3Client.destroyStore()
+    }
+})
 .option('verbose', {
     alias: 'v',
     type: 'boolean',
@@ -134,6 +179,29 @@ parsedArgs.then(() => database.close())
 
 function setLogLevel(verbose:unknown):void {
     consola.level = verbose ? LogLevels.verbose : LogLevels.info
+}
+
+function warnAboutOverriddenVariables():void {
+    const envFile = path.join(process.cwd(), '.env')
+    if( !fs.existsSync(envFile) ) {
+        return
+    }
+    let fileValues:{ [key:string]:string }
+    try {
+        fileValues = dotenv.parse(fs.readFileSync(envFile))
+    }
+    catch( e ) {
+        consola.warn('Die .env-Datei konnte nicht gelesen werden: ' + (e as Error).message)
+        return
+    }
+    for( const name of publishConfig.overriddenVariables(fileValues, process.env) ) {
+        if( name === 'AWS_ACCESS_KEY_ID' ) {
+            consola.warn('AWS_ACCESS_KEY_ID ist auch im Computer gesetzt (' + publishConfig.maskKeyId(process.env[name]) + ') und hat Vorrang vor der .env-Datei (' + publishConfig.maskKeyId(fileValues[name]) + '). Verwendet wird: ' + publishConfig.maskKeyId(process.env[name]))
+        }
+        else {
+            consola.warn(name + ' ist auch im Computer gesetzt und hat Vorrang vor der .env-Datei')
+        }
+    }
 }
 
 function setup() {
