@@ -23,7 +23,7 @@ const GEMEINDE_KEY = 'PRIMARY KEY (gemeinde, rid)';
 const BEZEICHNUNG_COLUMNS = `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, name VARCHAR(255), typ SMALLINT, geom geometry(Point,3857), ${GEMEINDE_KEY}`;
 
 const TABLE_DEFINITIONS:{[table:string]:string} = {
-    kataster_tile_areas: `fid BIGINT NOT NULL, gemeinde VARCHAR(64), flur SMALLINT, flurstueck VARCHAR(30), flaeche VARCHAR(128), eigentuemer VARCHAR(128), artikel VARCHAR(8), typplain VARCHAR(64), typ SMALLINT, geom geometry(Polygon,3857), PRIMARY KEY (fid)`,
+    kataster_tile_areas: `fid BIGINT NOT NULL, gemeinde VARCHAR(64) NOT NULL, flur SMALLINT, flurstueck VARCHAR(30), flaeche VARCHAR(128), eigentuemer VARCHAR(128), artikel VARCHAR(8), typplain VARCHAR(64), typ SMALLINT, geom geometry(Polygon,3857), PRIMARY KEY (fid)`,
     kataster_tile_merged: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, typ SMALLINT, geom geometry(Geometry,3857), ${GEMEINDE_KEY}`,
     kataster_tile_buildings: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, flurstueck VARCHAR(30), bezeichnung VARCHAR(64), typ VARCHAR(64), hnr VARCHAR(16), geom geometry(Polygon,3857), ${GEMEINDE_KEY}`,
     kataster_tile_strassen: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, name VARCHAR(255), geom geometry(LineString,3857), ${GEMEINDE_KEY}`,
@@ -148,6 +148,7 @@ export async function rebuildTileTables(gemeinde:gemeindeType.GemeindeId|null):P
         }
     }
 
+    const skipped:string[] = [];
     for( const g of gemeinden ) {
         const id = g.getId();
         consola.start(`Erzeuge Tile-Tabellen für Gemeinde ${id}`);
@@ -158,6 +159,7 @@ export async function rebuildTileTables(gemeinde:gemeindeType.GemeindeId|null):P
                 throw new Error(message);
             }
             consola.warn(message);
+            skipped.push(id);
             continue;
         }
         try {
@@ -191,5 +193,10 @@ export async function rebuildTileTables(gemeinde:gemeindeType.GemeindeId|null):P
     for( const table of TILE_TABLES ) {
         await client.query({ text: `ANALYZE ${table}` });
     }
-    consola.success('Tile-Tabellen erzeugt');
+    if( skipped.length > 0 ) {
+        consola.warn(`Tile-Tabellen unvollständig, ${skipped.length} Gemeinde(n) übersprungen (fid fehlt): ${skipped.join(', ')}`);
+    }
+    else {
+        consola.success('Tile-Tabellen erzeugt');
+    }
 }
