@@ -75,7 +75,7 @@ function checkOutDir(outDir:string):void {
 }
 
 async function hasGeometry(client:pg.Client, z:number, x:number, y:number):Promise<boolean> {
-    const parts = LAYERS.map(l => `SELECT 1 FROM ${l.table} WHERE geom && ST_TileEnvelope($1::int,$2::int,$3::int)`);
+    const parts = LAYERS.map(l => `SELECT 1 FROM ${l.table} WHERE done AND geom && ST_TileEnvelope($1::int,$2::int,$3::int)`);
     const result = await client.query({
         text: `SELECT EXISTS(${parts.join(' UNION ALL ')}) AS e`,
         values: [z, x, y]
@@ -119,7 +119,7 @@ export async function exportTiles(outDir:string):Promise<ExportResult> {
                 while( cursor < level.length && !aborted ) {
                     const i = cursor++;
                     const t = level[i];
-                    const raw = await renderTile(t[0], t[1], t[2], null, client);
+                    const raw = await renderTile(t[0], t[1], t[2], null, client, true);
                     if( raw.length > 0 ) {
                         const gz = gzipTile(raw);
                         const file = path.join(newDir, tileFilePath(t[0], t[1], t[2]));

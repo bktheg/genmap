@@ -2,6 +2,7 @@ import pg from 'pg';
 import * as database from '#utils/database';
 import { assertPostgisVersion } from '#kataster/postgisVersion';
 import { DEFAULT_AREAS_MIN_ZOOM, DEFAULT_MERGED_MAX_ZOOM } from '#kataster/zoomRange';
+import { buildLayerSql } from '#kataster/tileQuery';
 import { LAYERS, TileLayer, TILE_EXTENT, TILE_BUFFER, tileTolerance, thinThreshold, isValidTile } from '#kataster/tileLayers';
 import { consola } from 'consola';
 
@@ -16,58 +17,26 @@ interface LayerQuery {
 
 const queryCache:{[key:string]:LayerQuery} = {};
 
-function buildQuery(layer:TileLayer, withKreis:boolean):LayerQuery {
-    let next = layer.simplify ? 5 : 4;
-    let join = '';
-    const where = ['t.geom && e.g'];
+function buildQuery(layer:TileLayer, withKreis:boolean, doneOnly:boolean):LayerQuery {
+    const sql = buildLayerSql(layer, withKreis, doneOnly, TILE_EXTENT, TILE_BUFFER);
     let zoomDependentValue:(z:number)=>number|null = () => null;
-    let extraParam = -1;
-
-    if( layer.zoomRule != null ) {
-        extraParam = next++;
-        join = ' LEFT JOIN kataster_metadata_gemeinden mg ON mg.id = t.gemeinde';
-        if( layer.zoomRule == 'areasMinZoom' ) {
-            where.push(`$1::int >= COALESCE(mg.areasminzoom, $${extraParam}::int)`);
-            zoomDependentValue = () => DEFAULT_AREAS_MIN_ZOOM;
-        }
-        else {
-            where.push(`$1::int <= COALESCE(mg.mergedmaxzoom, $${extraParam}::int)`);
-            zoomDependentValue = () => DEFAULT_MERGED_MAX_ZOOM;
-        }
+    if( layer.zoomRule == 'areasMinZoom' ) {
+        zoomDependentValue = () => DEFAULT_AREAS_MIN_ZOOM;
+    }
+    else if( layer.zoomRule != null ) {
+        zoomDependentValue = () => DEFAULT_MERGED_MAX_ZOOM;
     }
     if( layer.thinFullZoom != null ) {
-        extraParam = next++;
-        where.push(`mod(abs(hashtextextended(coalesce(t.name,'')||'/'||coalesce(t.flur::text,'')||'/'||ST_AsText(t.geom), 0)), 1000) < $${extraParam}::int`);
         const fullZoom = layer.thinFullZoom;
         zoomDependentValue = (z) => thinThreshold(fullZoom, z);
     }
-    if( withKreis ) {
-        const kreisParam = next++;
-        if( layer.scope == 'admin' ) {
-            where.push(`t.kreis = $${kreisParam}`);
-        }
-        else {
-            where.push(`t.gemeinde IN (SELECT g2.id FROM kataster_metadata_gemeinden g2 JOIN kataster_metadata_buergermeistereien b ON b.id = g2.buergermeisterei WHERE b.kreis = $${kreisParam})`);
-        }
-    }
-
-    const geom = layer.simplify ? 'CASE WHEN $4::float8 > 0 THEN ST_SimplifyPreserveTopology(t.geom, $4::float8) ELSE t.geom END' : 't.geom';
-    const columns = (layer.idColumn != null ? [layer.idColumn] : []).concat(layer.columns).map(c => `t.${c}`).join(', ');
-    const idArg = layer.idColumn != null ? `, '${layer.idColumn}'` : '';
-
-    const text = `SELECT ST_AsMVT(q, '${layer.name}', ${TILE_EXTENT}, 'geom'${idArg}) AS m FROM (
-        SELECT ${columns}, ST_AsMVTGeom(${geom}, e.b, ${TILE_EXTENT}, ${TILE_BUFFER}, true) AS geom
-        FROM ${layer.table} t
-        CROSS JOIN (SELECT ST_TileEnvelope($1::int,$2::int,$3::int) AS g, ST_TileEnvelope($1::int,$2::int,$3::int)::box2d AS b) e${join}
-        WHERE ${where.join(' AND ')}
-        ORDER BY ${layer.orderBy}) q`;
-    return { text, zoomDependentValue: extraParam > 0 ? zoomDependentValue : () => null };
+    return { text: sql.text, zoomDependentValue: sql.extraParam > 0 ? zoomDependentValue : () => null };
 }
 
-function getQuery(layer:TileLayer, withKreis:boolean):LayerQuery {
-    const key = layer.name + (withKreis ? '/kreis' : '');
+function getQuery(layer:TileLayer, withKreis:boolean, doneOnly:boolean):LayerQuery {
+    const key = layer.name + (withKreis ? '/kreis' : '') + (doneOnly ? '/done' : '');
     if( queryCache[key] == null ) {
-        queryCache[key] = buildQuery(layer, withKreis);
+        queryCache[key] = buildQuery(layer, withKreis, doneOnly);
     }
     return queryCache[key];
 }
@@ -88,14 +57,14 @@ interface CombinedQuery {
 
 const combinedCache:{[key:string]:CombinedQuery} = {};
 
-function getCombinedQuery(withKreis:boolean):CombinedQuery {
-    const key = withKreis ? 'kreis' : 'all';
+function getCombinedQuery(withKreis:boolean, doneOnly:boolean):CombinedQuery {
+    const key = (withKreis ? 'kreis' : 'all') + (doneOnly ? '/done' : '');
     if( combinedCache[key] == null ) {
         let nextParam = 5;
         const layers = [];
         const selects:string[] = [];
         LAYERS.forEach((layer, i) => {
-            const query = getQuery(layer, withKreis);
+            const query = getQuery(layer, withKreis, doneOnly);
             const firstExtra = layer.simplify ? 5 : 4;
             const shift = nextParam - firstExtra;
             let maxParam = 4;
@@ -116,7 +85,8 @@ function getCombinedQuery(withKreis:boolean):CombinedQuery {
     return combinedCache[key];
 }
 
-export async function renderTile(z:number, x:number, y:number, kreis?:string|null, client?:pg.Client):Promise<Buffer> {
+// doneOnly=false renders everything generated (preview); true renders only finished Fluren (export, publishing).
+export async function renderTile(z:number, x:number, y:number, kreis?:string|null, client?:pg.Client, doneOnly:boolean = false):Promise<Buffer> {
     if( !isValidTile(z, x, y) ) {
         throw new Error(`Ungültige Kachel ${z}/${x}/${y}`);
     }
@@ -125,7 +95,7 @@ export async function renderTile(z:number, x:number, y:number, kreis?:string|nul
 
     try {
         await ensurePostgisVersion();
-        const combined = getCombinedQuery(withKreis);
+        const combined = getCombinedQuery(withKreis, doneOnly);
         const values:any[] = [z, x, y, tileTolerance(z)];
         combined.layers.forEach(l => {
             const extra = l.query.zoomDependentValue(z);

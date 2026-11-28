@@ -18,18 +18,19 @@ function orderGeom(alias:string):string {
     return `md5(ST_AsBinary(${alias}.the_geom)) COLLATE "C"`;
 }
 
-const GEMEINDE_KEY = 'PRIMARY KEY (gemeinde, rid)';
+const DONE_COLUMN = 'done BOOLEAN NOT NULL DEFAULT true';
+const GEMEINDE_KEY = `${DONE_COLUMN}, PRIMARY KEY (gemeinde, rid)`;
 
 const BEZEICHNUNG_COLUMNS = `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, name VARCHAR(255), typ SMALLINT, geom geometry(Point,3857), ${GEMEINDE_KEY}`;
 
 const TABLE_DEFINITIONS:{[table:string]:string} = {
-    kataster_tile_areas: `fid BIGINT NOT NULL, gemeinde VARCHAR(64) NOT NULL, flur SMALLINT, flurstueck VARCHAR(30), flaeche VARCHAR(128), eigentuemer VARCHAR(128), artikel VARCHAR(8), typplain VARCHAR(64), typ SMALLINT, geom geometry(Polygon,3857), PRIMARY KEY (fid)`,
+    kataster_tile_areas: `fid BIGINT NOT NULL, gemeinde VARCHAR(64) NOT NULL, flur SMALLINT, flurstueck VARCHAR(30), flaeche VARCHAR(128), eigentuemer VARCHAR(128), artikel VARCHAR(8), typplain VARCHAR(64), typ SMALLINT, geom geometry(Polygon,3857), ${DONE_COLUMN}, PRIMARY KEY (fid)`,
     kataster_tile_merged: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, typ SMALLINT, geom geometry(Geometry,3857), ${GEMEINDE_KEY}`,
     kataster_tile_buildings: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, flur SMALLINT, flurstueck VARCHAR(30), bezeichnung VARCHAR(64), typ VARCHAR(64), hnr VARCHAR(16), geom geometry(Polygon,3857), ${GEMEINDE_KEY}`,
     kataster_tile_strassen: `gemeinde VARCHAR(64) NOT NULL, rid INTEGER NOT NULL, name VARCHAR(255), geom geometry(LineString,3857), ${GEMEINDE_KEY}`,
     kataster_tile_bezeichnungen: BEZEICHNUNG_COLUMNS,
     kataster_tile_orte: BEZEICHNUNG_COLUMNS,
-    kataster_tile_admin: `kreis VARCHAR(32) NOT NULL, id VARCHAR(32) NOT NULL, type VARCHAR(32) NOT NULL, name VARCHAR(32), geom geometry(Geometry,3857), PRIMARY KEY (type, id)`
+    kataster_tile_admin: `kreis VARCHAR(32) NOT NULL, id VARCHAR(32) NOT NULL, type VARCHAR(32) NOT NULL, name VARCHAR(32), geom geometry(Geometry,3857), ${DONE_COLUMN}, PRIMARY KEY (type, id)`
 };
 
 export async function ensureTileTables():Promise<void> {
@@ -39,6 +40,7 @@ export async function ensureTileTables():Promise<void> {
 
     for( const table of TILE_TABLES ) {
         await client.query({ text: `CREATE TABLE IF NOT EXISTS ${table} (${TABLE_DEFINITIONS[table]})` });
+        await client.query({ text: `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${DONE_COLUMN}` });
         await client.query({ text: `CREATE INDEX IF NOT EXISTS ${table}_geo_idx ON ${table} USING GIST (geom)` });
     }
     await client.query({ text: `CREATE INDEX IF NOT EXISTS kataster_tile_admin_kreis_idx ON kataster_tile_admin (kreis)` });
@@ -67,45 +69,45 @@ async function rebuildGemeinde(gemeinde:string):Promise<void> {
     }
 
     await client.query({
-        text: `INSERT INTO kataster_tile_areas (fid, gemeinde, flur, flurstueck, flaeche, eigentuemer, artikel, typplain, typ, geom)
-            SELECT a.fid, a.gemeinde, a.flur, a.nr, a.flaeche, a.eigentuemer, a.mutterrolle, a.typplain, a.typ, ST_Transform(a.the_geom,3857)
-            FROM kataster_areas_1826 a WHERE a.gemeinde=$1 AND ${doneFlur('a')}`,
+        text: `INSERT INTO kataster_tile_areas (fid, gemeinde, flur, flurstueck, flaeche, eigentuemer, artikel, typplain, typ, geom, done)
+            SELECT a.fid, a.gemeinde, a.flur, a.nr, a.flaeche, a.eigentuemer, a.mutterrolle, a.typplain, a.typ, ST_Transform(a.the_geom,3857), ${doneFlur('a')}
+            FROM kataster_areas_1826 a WHERE a.gemeinde=$1`,
         values
     });
 
     await client.query({
-        text: `INSERT INTO kataster_tile_merged (gemeinde, rid, flur, typ, geom)
-            SELECT gemeinde, (row_number() OVER (ORDER BY flur, typ))::integer, flur, typ, geom
-            FROM (SELECT gemeinde, flur, typ, ST_Normalize(ST_Union(geom ORDER BY fid)) AS geom
+        text: `INSERT INTO kataster_tile_merged (gemeinde, rid, flur, typ, geom, done)
+            SELECT gemeinde, (row_number() OVER (ORDER BY flur, typ))::integer, flur, typ, geom, done
+            FROM (SELECT gemeinde, flur, typ, bool_and(done) AS done, ST_Normalize(ST_Union(geom ORDER BY fid)) AS geom
                 FROM kataster_tile_areas WHERE gemeinde=$1 GROUP BY gemeinde, flur, typ) m`,
         values
     });
 
     await client.query({
-        text: `INSERT INTO kataster_tile_buildings (gemeinde, rid, flur, flurstueck, bezeichnung, typ, hnr, geom)
+        text: `INSERT INTO kataster_tile_buildings (gemeinde, rid, flur, flurstueck, bezeichnung, typ, hnr, geom, done)
             SELECT b.gemeinde,
                 (row_number() OVER (ORDER BY b.flur, b.nr COLLATE "C", b.typ COLLATE "C", b.bezeichnung COLLATE "C", b.hnr COLLATE "C", ${orderGeom('b')}))::integer,
-                b.flur, b.nr, b.bezeichnung, b.typ, b.hnr, ST_Transform(b.the_geom,3857)
+                b.flur, b.nr, b.bezeichnung, b.typ, b.hnr, ST_Transform(b.the_geom,3857), ${doneFlur('b')}
             FROM kataster_gen_buildings b
-            WHERE b.gemeinde=$1 AND b.yearfrom<=1825 AND b.yeartill>=1825 AND ${doneFlur('b')}`,
+            WHERE b.gemeinde=$1 AND b.yearfrom<=1825 AND b.yeartill>=1825`,
         values
     });
 
     await client.query({
-        text: `INSERT INTO kataster_tile_strassen (gemeinde, rid, name, geom)
-            SELECT s.gemeinde, (row_number() OVER (ORDER BY s.name COLLATE "C", ${orderGeom('s')}))::integer, s.name, ST_Transform(s.the_geom,3857)
-            FROM kataster_gen_strassen s WHERE s.gemeinde=$1 AND ${doneStrasse('s')}`,
+        text: `INSERT INTO kataster_tile_strassen (gemeinde, rid, name, geom, done)
+            SELECT s.gemeinde, (row_number() OVER (ORDER BY s.name COLLATE "C", ${orderGeom('s')}))::integer, s.name, ST_Transform(s.the_geom,3857), ${doneStrasse('s')}
+            FROM kataster_gen_strassen s WHERE s.gemeinde=$1`,
         values
     });
 
-    const bezeichnungSelect = (filter:string) => `SELECT b.gemeinde, (row_number() OVER (ORDER BY b.flur, b.name COLLATE "C", ${orderGeom('b')}))::integer, b.flur, b.name, b.typ, ST_Transform(b.the_geom,3857)
-            FROM kataster_gen_bezeichnungen b WHERE b.gemeinde=$1 AND ${filter} AND ${doneFlur('b')}`;
+    const bezeichnungSelect = (filter:string) => `SELECT b.gemeinde, (row_number() OVER (ORDER BY b.flur, b.name COLLATE "C", ${orderGeom('b')}))::integer, b.flur, b.name, b.typ, ST_Transform(b.the_geom,3857), ${doneFlur('b')}
+            FROM kataster_gen_bezeichnungen b WHERE b.gemeinde=$1 AND ${filter}`;
     await client.query({
-        text: `INSERT INTO kataster_tile_bezeichnungen (gemeinde, rid, flur, name, typ, geom) ${bezeichnungSelect('(b.typ IS NULL OR b.typ=0)')}`,
+        text: `INSERT INTO kataster_tile_bezeichnungen (gemeinde, rid, flur, name, typ, geom, done) ${bezeichnungSelect('(b.typ IS NULL OR b.typ=0)')}`,
         values
     });
     await client.query({
-        text: `INSERT INTO kataster_tile_orte (gemeinde, rid, flur, name, typ, geom) ${bezeichnungSelect('b.typ=1')}`,
+        text: `INSERT INTO kataster_tile_orte (gemeinde, rid, flur, name, typ, geom, done) ${bezeichnungSelect('b.typ=1')}`,
         values
     });
 }
@@ -139,7 +141,7 @@ export async function rebuildTileTables(gemeinde:gemeindeType.GemeindeId|null):P
 
     const gemeinden = gemeinde != null
         ? [gemeinde]
-        : gemeindeType.GEMEINDEN.filter(g => g.isPartsDone()).sort((a, b) => a.getId() < b.getId() ? -1 : (a.getId() > b.getId() ? 1 : 0));
+        : gemeindeType.GEMEINDEN.slice().sort((a, b) => a.getId() < b.getId() ? -1 : (a.getId() > b.getId() ? 1 : 0));
 
     if( gemeinde == null ) {
         const ids = gemeinden.map(g => g.getId());
