@@ -2,6 +2,8 @@ import express from 'express';
 import * as path from 'path';
 import * as fs from 'fs';
 import logger from 'morgan';
+import { buildTilejson } from '#kataster/tileLayers';
+import { tileDataBounds } from '#kataster/tileExporter';
 import vectortiles from '#services/preview/vectortiles';
 
 const katasterPath = process.env.KATASTER_PATH
@@ -38,7 +40,16 @@ export function start():void {
         });
     });
     app.use('/tilesets', express.static(katasterPath+'/tilesets'));
-    app.use('/tilejson.json', express.static('public/tilejson.json'));
+    app.get('/tilejson.json', async (req, res) => {
+        let bounds = [-180, -85.051129, 180, 85.051129];
+        try {
+            bounds = await tileDataBounds();
+        }
+        catch (e) {
+            console.log(`tilejson mit Weltausdehnung: ${e.message}`);
+        }
+        res.json(buildTilejson(`${req.protocol}://${req.get('host')}`, bounds, 'tiles'));
+    });
     app.use('/tiles', vectortiles);
     app.use('/adressdaten', express.static(katasterPath+'/out_adressdaten'));
 

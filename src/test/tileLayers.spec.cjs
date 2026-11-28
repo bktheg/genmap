@@ -90,4 +90,46 @@ describe('tileLayers', function () {
             });
         });
     });
+    describe('buildTilejson', function () {
+        var bounds = [7, 51, 8, 52];
+
+        it('should have the keys in the fixed order', function () {
+            expect(Object.keys(tileLayers.buildTilejson('http://h', bounds))).to.deep.equal([
+                'attribution', 'bounds', 'description', 'format', 'maxzoom', 'minzoom', 'name', 'scheme', 'tilejson', 'tiles', 'vector_layers'
+            ]);
+        });
+
+        it('should build the tiles url from server url and path', function () {
+            expect(tileLayers.buildTilejson('{{SERVER_URL}}', bounds).tiles[0]).to.equal('{{SERVER_URL}}/tilesets/kataster1826/{z}/{x}/{y}.pbf');
+            expect(tileLayers.buildTilejson('http://h', bounds, 'tiles').tiles[0]).to.equal('http://h/tiles/{z}/{x}/{y}.pbf');
+        });
+
+        it('should list the seven layers with field types and the full zoom range', function () {
+            var tj = tileLayers.buildTilejson('http://h', bounds);
+            expect(tj.vector_layers.map(function (l) { return l.id; })).to.deep.equal(tileLayers.LAYERS.map(function (l) { return l.name; }));
+            var areas = tj.vector_layers[0].fields;
+            expect(areas.flur).to.equal('Number');
+            expect(areas.gemeinde).to.equal('String');
+            expect(areas).to.not.have.property('id');
+            expect(areas).to.not.have.property('fid');
+            expect(tj.vector_layers[2].fields.typ).to.equal('String');
+            expect(tj.vector_layers[2].fields.flur).to.equal('Number');
+            expect(tj.vector_layers[6].fields).to.deep.equal({ id: 'String', type: 'String', name: 'String' });
+            tj.vector_layers.forEach(function (l) {
+                expect(l.minzoom).to.equal(0);
+                expect(l.maxzoom).to.equal(16);
+            });
+            expect(tj.minzoom).to.equal(0);
+            expect(tj.maxzoom).to.equal(16);
+            expect(tj.bounds).to.deep.equal(bounds);
+        });
+
+        it('should not contain Mapbox leftovers and be deterministic', function () {
+            var tj = tileLayers.buildTilejson('http://h', bounds);
+            ['mapbox_logo', 'language_options', 'constituents', 'fillzoom', 'center', 'source'].forEach(function (k) {
+                expect(tj).to.not.have.property(k);
+            });
+            expect(JSON.stringify(tileLayers.buildTilejson('http://h', bounds))).to.equal(JSON.stringify(tj));
+        });
+    });
 });

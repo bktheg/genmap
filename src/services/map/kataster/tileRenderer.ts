@@ -1,10 +1,11 @@
+import pg from 'pg';
 import * as database from '#utils/database';
 import { assertPostgisVersion } from '#kataster/postgisVersion';
 import { DEFAULT_AREAS_MIN_ZOOM, DEFAULT_MERGED_MAX_ZOOM } from '#kataster/zoomRange';
 import { LAYERS, TileLayer, TILE_EXTENT, TILE_BUFFER, tileTolerance, thinThreshold, isValidTile } from '#kataster/tileLayers';
 import { consola } from 'consola';
 
-const MISSING_TABLE_HINT = 'Tile-Tabellen fehlen; bitte "genmap generate" oder "genmap metadata" ausführen';
+export const MISSING_TABLE_HINT = 'Tile-Tabellen fehlen; bitte "genmap generate" oder "genmap metadata" ausführen';
 
 let versionChecked = false;
 
@@ -80,7 +81,42 @@ async function ensurePostgisVersion():Promise<void> {
     versionChecked = true;
 }
 
-export async function renderTile(z:number, x:number, y:number, kreis?:string|null):Promise<Buffer> {
+interface CombinedQuery {
+    text:string;
+    layers:{ layer:TileLayer, query:LayerQuery }[];
+}
+
+const combinedCache:{[key:string]:CombinedQuery} = {};
+
+function getCombinedQuery(withKreis:boolean):CombinedQuery {
+    const key = withKreis ? 'kreis' : 'all';
+    if( combinedCache[key] == null ) {
+        let nextParam = 5;
+        const layers = [];
+        const selects:string[] = [];
+        LAYERS.forEach((layer, i) => {
+            const query = getQuery(layer, withKreis);
+            const firstExtra = layer.simplify ? 5 : 4;
+            const shift = nextParam - firstExtra;
+            let maxParam = 4;
+            const text = query.text.replace(/\$(\d+)/g, (m, d) => {
+                const n = parseInt(d);
+                if( n < firstExtra ) {
+                    return m;
+                }
+                maxParam = Math.max(maxParam, n + shift);
+                return '$' + (n + shift);
+            });
+            nextParam = maxParam >= nextParam ? maxParam + 1 : nextParam;
+            layers.push({ layer, query });
+            selects.push(`(${text}) AS m${i}`);
+        });
+        combinedCache[key] = { text: 'SELECT ' + selects.join(', '), layers };
+    }
+    return combinedCache[key];
+}
+
+export async function renderTile(z:number, x:number, y:number, kreis?:string|null, client?:pg.Client):Promise<Buffer> {
     if( !isValidTile(z, x, y) ) {
         throw new Error(`Ungültige Kachel ${z}/${x}/${y}`);
     }
@@ -89,21 +125,21 @@ export async function renderTile(z:number, x:number, y:number, kreis?:string|nul
 
     try {
         await ensurePostgisVersion();
-        for( const layer of LAYERS ) {
-            const query = getQuery(layer, withKreis);
-            const values:any[] = [z, x, y];
-            if( layer.simplify ) {
-                values.push(tileTolerance(z));
-            }
-            const extra = query.zoomDependentValue(z);
+        const combined = getCombinedQuery(withKreis);
+        const values:any[] = [z, x, y, tileTolerance(z)];
+        combined.layers.forEach(l => {
+            const extra = l.query.zoomDependentValue(z);
             if( extra != null ) {
                 values.push(extra);
             }
             if( withKreis ) {
                 values.push(kreis);
             }
-            const result = await database.getClient().query({ text: query.text, values });
-            const mvt = result.rows[0] == null ? null : result.rows[0].m;
+        });
+        const result = await (client || database.getClient()).query({ text: combined.text, values });
+        const row = result.rows[0];
+        for( let i = 0; i < LAYERS.length; i++ ) {
+            const mvt = row == null ? null : row['m' + i];
             if( mvt != null && mvt.length > 0 ) {
                 parts.push(Buffer.from(mvt));
             }

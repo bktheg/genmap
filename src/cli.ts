@@ -12,9 +12,11 @@ import * as urkatasterInfoGenerator from '#kataster/urkatasterInfoGenerator'
 import * as gemeindeType from '#kataster/gemeindeType'
 import * as preview from '#services/preview/preview'
 import * as tileTables from '#kataster/tileTables'
+import * as tileExporter from '#kataster/tileExporter'
 import * as tileCache from '#services/preview/tileCache'
 import { hideBin } from 'yargs/helpers'
 import * as database from '#utils/database'
+import * as path from 'path'
 
 const parsedArgs = yargs.default(hideBin(process.argv))
 .command('prepare [gemeinde]', 'Bereitet die Rohdaten aus QGIS für die Kartengenerierung vor für eine bestimmte Gemeinde oder alle Gemeinden', (yargs) => {
@@ -102,6 +104,20 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     setLogLevel(argv.verbose)
     consola.start('Preview')
     await preview.start()
+})
+.command('export-tiles', 'Schreibt das komplette Kachelset lokal in einen Ordner (Standard: KATASTER_PATH/out_tiles/kataster1826)', (yargs) => {
+    return yargs.option('out', {
+        type: 'string',
+        description: 'Zielordner'
+    })
+}, async (argv) => {
+    setLogLevel(argv.verbose)
+    consola.start('Exportiere Kacheln')
+    const outDir = argv.out ?? path.join(process.env.KATASTER_PATH, 'out_tiles', 'kataster1826')
+    const result = await tileExporter.exportTiles(outDir)
+    if( result.failures.length > 0 ) {
+        process.exitCode = 1
+    }
 })
 .option('verbose', {
     alias: 'v',

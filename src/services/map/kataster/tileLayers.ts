@@ -17,17 +17,18 @@ export interface TileLayer {
     zoomRule?:'areasMinZoom'|'mergedMaxZoom';
     simplify:boolean;
     thinFullZoom?:number;
+    numberColumns?:string[];
 }
 
 const GEMEINDE_ORDER = 'gemeinde COLLATE "C", rid';
 
 export const LAYERS:TileLayer[] = [
-    { name: 'kataster_areas_1826v2', table: 'kataster_tile_areas', columns: ['gemeinde', 'flur', 'flurstueck', 'flaeche', 'eigentuemer', 'artikel', 'typplain', 'typ'], idColumn: 'fid', orderBy: 'fid', scope: 'gemeinde', zoomRule: 'areasMinZoom', simplify: true },
-    { name: 'kataster_areas_merged_1826', table: 'kataster_tile_merged', columns: ['gemeinde', 'flur', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', zoomRule: 'mergedMaxZoom', simplify: true },
-    { name: 'kataster_buildings_1826', table: 'kataster_tile_buildings', columns: ['gemeinde', 'flur', 'flurstueck', 'bezeichnung', 'typ', 'hnr'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: true },
+    { name: 'kataster_areas_1826v2', table: 'kataster_tile_areas', columns: ['gemeinde', 'flur', 'flurstueck', 'flaeche', 'eigentuemer', 'artikel', 'typplain', 'typ'], idColumn: 'fid', orderBy: 'fid', scope: 'gemeinde', zoomRule: 'areasMinZoom', simplify: true, numberColumns: ['flur', 'typ'] },
+    { name: 'kataster_areas_merged_1826', table: 'kataster_tile_merged', columns: ['gemeinde', 'flur', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', zoomRule: 'mergedMaxZoom', simplify: true, numberColumns: ['flur', 'typ'] },
+    { name: 'kataster_buildings_1826', table: 'kataster_tile_buildings', columns: ['gemeinde', 'flur', 'flurstueck', 'bezeichnung', 'typ', 'hnr'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: true, numberColumns: ['flur'] },
     { name: 'kataster_strassen_1826', table: 'kataster_tile_strassen', columns: ['gemeinde', 'name'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: true },
-    { name: 'kataster_bezeichnungen_1826v3', table: 'kataster_tile_bezeichnungen', columns: ['gemeinde', 'flur', 'name', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: false, thinFullZoom: BEZEICHNUNGEN_FULL_ZOOM },
-    { name: 'kataster_orte_1826v1', table: 'kataster_tile_orte', columns: ['gemeinde', 'flur', 'name', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: false, thinFullZoom: ORTE_FULL_ZOOM },
+    { name: 'kataster_bezeichnungen_1826v3', table: 'kataster_tile_bezeichnungen', columns: ['gemeinde', 'flur', 'name', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: false, thinFullZoom: BEZEICHNUNGEN_FULL_ZOOM, numberColumns: ['flur', 'typ'] },
+    { name: 'kataster_orte_1826v1', table: 'kataster_tile_orte', columns: ['gemeinde', 'flur', 'name', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: false, thinFullZoom: ORTE_FULL_ZOOM, numberColumns: ['flur', 'typ'] },
     { name: 'kataster_admin_1826v1', table: 'kataster_tile_admin', columns: ['id', 'type', 'name'], orderBy: 'type COLLATE "C", id COLLATE "C"', scope: 'admin', simplify: true }
 ];
 
@@ -54,4 +55,28 @@ export function isValidTile(z:number, x:number, y:number):boolean {
     }
     const size = Math.pow(2, z);
     return x >= 0 && y >= 0 && x < size && y < size;
+}
+
+export function buildTilejson(serverUrl:string, bounds:number[], tilePath:string = 'tilesets/kataster1826'):object {
+    const vectorLayers = LAYERS.map(layer => {
+        const numbers = layer.numberColumns || [];
+        const fields:{[name:string]:string} = {};
+        layer.columns.forEach(c => {
+            fields[c] = numbers.indexOf(c) >= 0 ? 'Number' : 'String';
+        });
+        return { description: '', fields, id: layer.name, maxzoom: MAX_ZOOM, minzoom: 0 };
+    });
+    return {
+        attribution: '',
+        bounds,
+        description: '',
+        format: 'pbf',
+        maxzoom: MAX_ZOOM,
+        minzoom: 0,
+        name: 'kataster1826',
+        scheme: 'xyz',
+        tilejson: '3.0.0',
+        tiles: [`${serverUrl}/${tilePath}/{z}/{x}/{y}.pbf`],
+        vector_layers: vectorLayers
+    };
 }
