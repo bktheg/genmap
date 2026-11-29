@@ -1,0 +1,60 @@
+# Deferred Work
+
+Pre-existing issues surfaced incidentally during story reviews, not caused by the story that found them. Not yet actioned.
+
+## ~~flurbuchReader.ts: blank Eigentümer cells compare as `''`, not `null`, breaking owner-match checks~~ — RESOLVED 2026-09-16
+
+**Surfaced by:** review of `spec-parzellen-unterflaechen-eigentuemer.md` (2026-09-16), independently flagged by two review agents (edge-case hunter and blind adversarial reviewer).
+
+**Where:** `src/services/map/kataster/flurbuchReader.ts:151` (`if( subrow.owner == null || subrow.owner == lastParzelle.owner )`) and its faithful mirror in `src/services/map/kataster/autoLayerGenerator.ts` (`collectSubareas`, `if( subrow.owner == null || subrow.owner == entry.owner )`).
+
+**Issue:** `readStringCell()` never returns `null` — a blank Eigentümer cell parses to `''`. The `== null` check therefore never fires for blank cells, so every continuation subrow with a blank Eigentümer (the normal case when a Teilfläche shares the parent's owner) is misclassified as "different owner": its area/reinertrag/typ get excluded from the parent Parzelle's totals (regressing the existing summation) and it now spuriously appears as a subarea (with `eigentuemer:''`).
+
+**Also related:** the `klasse` recompute line in `flurbuchReader.ts` (`lastParzelle.klasse = lastParzelle.subrows.map(...)`) iterates the full unfiltered `subrows` array, so it can still incorporate a differing-owner subrow's klasse/area text even though that row's area/typ were deliberately excluded — `klasse` and `areaTaxable`/`typ` can disagree about which subrows they represent.
+
+**Why deferred, not patched:** `flurbuchReader.ts`'s owner-check predates this story (the user wrote it manually beforehand) and the story's frozen spec explicitly requires `autoLayerGenerator.ts` to mirror that exact check for consistency. Fixing only the mirror would silently diverge from `flurbuchReader.ts`; fixing both unilaterally would change pre-existing area-summation business logic outside this story's authorized scope.
+
+**Suggested fix (needs owner decision):** change both checks to treat falsy owner values uniformly, e.g. `!subrow.owner` instead of `subrow.owner == null`, and filter the `klasse` recompute the same way the area/typ sums are filtered.
+
+**Resolution:** user explicitly approved applying the fix. Changed both checks (`flurbuchReader.ts:151`, `autoLayerGenerator.ts:139`) to `!subrow.owner`, and filtered the `klasse` recompute in `flurbuchReader.ts` with the same same-owner condition before joining. Build verified green.
+
+## Deferred from: code review of 1-2-duplicate-areas-are-reported (2026-11-27)
+
+- `validateDuplicateAreas` loads every row of `kataster_gen_areas` into memory and groups in TypeScript. A SQL `GROUP BY ... HAVING count(*)>1` would scale better, but AC3 requires a pure, unit-tested function. Revisit only if datasets grow very large.
+
+## Deferred from: code review of 1-3-zoom-ranges-per-gemeinde (2026-11-27)
+
+- `TableLoader.readOptionalString` (`src/services/utils/xslxUtils.ts:57-60`) calls `cell.v.toString()` whenever the cell object exists; a cell without a value (stub/styled blank) throws a TypeError instead of returning the default. Affects every optional column, including the new `AreasMinZoom`/`MergedMaxZoom`. Fix would be `cell.v == null ? defaultValue : cell.v.toString()`.
+- `TableLoader` scans headers only in A–Z and stops at the first empty header cell; optional columns beyond Z or after a gap are silently treated as absent (defaults apply without a warning).
+
+## Deferred from: code review of 1-4-tile-source-tables (2026-11-27)
+
+- Story 1.5 must call `assertPostgisVersion` on the tile render path (AC5 "or a tile is rendered"); today only `ensureTileTables()` checks.
+- `metadata` and `generateMap` rebuild the tile tables without `tileCache.invalidate()` (`src/cli.ts`); needed once Story 1.5 serves tiles from them.
+- `ST_Union(geom ORDER BY fid)` in the merged layer has no `ST_MakeValid` fallback (`tileTables.ts`); invalid source polygons would abort the merged build.
+- `CREATE TABLE IF NOT EXISTS` for the tile tables has no schema version or migration (`tileTables.ts`); a later column change needs a manual drop or `generate`.
+
+## Deferred from: code review of 1-5-shared-tile-renderer-in-the-preview (2026-11-28)
+
+- AC2/AC3/AC5/AC6 (decoded schema, zoom ranges, Kreis-filter equivalence, byte-identical renders) and tile-border thinning are verified only manually; no automated regression test because no DB test harness exists (`src/test/tileLayers.spec.cjs` covers the pure helpers only).
+- The thinning hash filter in `tileRenderer.ts` evaluates `ST_AsText(t.geom)` per row even when the threshold is 1000 (always true); skipping the predicate at/above the full zoom would save work on dense tiles. Perf only.
+
+## Deferred from: code review of 1-6-export-the-complete-tileset-locally (2026-11-28)
+
+- No automated tests for `getCombinedQuery` (regex renumbering of `$n` across the seven layers, with and without `kreis`), `checkOutDir` / `isInside`, or the export folder swap; they are verified manually only because no DB test harness exists (`src/test/` covers pure helpers). Byte-identity of the combined renderer was checked on 8 tiles only.
+- Manual checks of Task 7 never run (deferred 2026-11-29, story closed): (1) `export-tiles` into an existing export folder after the swap was changed to rename `<out>.old` first — previous export replaced, no `.old`/`.new` left; (2) `export-tiles` without `--out` writes to `KATASTER_PATH/out_tiles/kataster1826`; (3) `genmap preview` with tile tables missing answers `/tilejson.json` with 200 and world bounds; (4) descend rule: count of tiles the existence check adds versus a pure "stop at first empty" walk. Cheapest way for (1)+(2): run `export-tiles` without `--out` twice with a marker file in the folder between runs. Needs the local PostGIS running.
+
+## Deferred from: code review of 2-1-publishing-access-configured-only-through-env (2026-11-28)
+
+- Only credentials, AWS_PROFILE and AWS_ENDPOINT_URL* were shown to bypass shared AWS config; other profile-derived SDK settings (e.g. use_arn_region, checksum behaviour) were not checked. Revisit when upgrading the SDK.
+- Task 7.4 failure cases of `publish-check` never run against real AWS (deferred 2026-11-29 to Story 3.4, needs the first restricted IAM user): (a) wrong key id, (b) right id with wrong secret, (c) a user lacking one permission at a time (CloudFront, write on `manifests/<kreis>/`, write on `tilesets/kataster1826/`). Per case: correct German message, no object at the probe keys (`ListObjectsV2` before/after), no new CloudFront invalidation. Also unproven: `IfMatch` is honoured, CloudFront authorises before validating, `NoSuchDistribution` shows as `AccessDenied` for restricted users.
+
+## Deferred from: code review of 2-2-create-the-contribution-of-one-or-more-kreise-locally (2026-11-28)
+
+- Manifest queries (gemeinden, adminIds, bbox) and tile rendering share no snapshot; a concurrent `generate`/`metadata` run could make them disagree.
+- A Gemeinde with null `buergermeisterei` or an admin row with null `kreis` is silently omitted from every Kreis contribution.
+- Multi-Kreis isolation (tasks 6.3b, 6.4b) not verified against real data; only dortmund has done data locally.
+- SHA-256 hashing exists twice (`sha256Hex` in contributionManifest.ts, inline `createHash` in `renderTileTree`); can drift.
+- Blocking retries (`Atomics.wait` rename, `rmSync` retries up to 20 x 500 ms) now also apply to `export-tiles`.
+- No automated tests for `renderTileTree`, `swapFolder` failure/restore, `prepareContributions`.
+- fid prefix uniqueness across Kreise is not checked (belongs to Story 3.2).

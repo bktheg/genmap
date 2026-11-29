@@ -1,0 +1,82 @@
+# generated: 2026-11-27
+# last_updated: 2026-11-28
+# project: genmap
+# project_key: NOKEY
+# tracking_system: file-system
+# story_location: {project-root}/_bmad-output/implementation-artifacts
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+#
+# Epic Status Transitions:
+#   - backlog → in-progress: Automatically when first story is created (via create-story)
+#   - in-progress → done: Manually when all stories reach 'done' status
+#
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created in stories folder
+#   - in-progress: Developer actively working on implementation
+#   - review: Ready for code review (via Dev's code-review workflow)
+#   - done: Story completed
+#
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+#
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+#
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when first story is created
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates next story after previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; sprint-status surfaces open ones
+# - Epic order is 1 -> 2 -> 3 -> 4 (Epic 4 reuses id-clash detection and conditional writes of Epic 3); Story 4.1 may start any time
+
+generated: 2026-11-27
+last_updated: 2026-11-29
+project: genmap
+project_key: NOKEY
+tracking_system: file-system
+story_location: "{project-root}/_bmad-output/implementation-artifacts"
+
+development_status:
+  epic-1: done
+  1-1-stable-area-feature-ids: done
+  1-2-duplicate-areas-are-reported: done
+  1-3-zoom-ranges-per-gemeinde: done
+  1-4-tile-source-tables: done
+  1-5-shared-tile-renderer-in-the-preview: done
+  1-6-export-the-complete-tileset-locally: done
+  epic-1-retrospective: optional
+  epic-2: in-progress
+  2-1-publishing-access-configured-only-through-env: done
+  2-2-create-the-contribution-of-one-or-more-kreise-locally: done
+  2-3-compare-with-the-published-state-in-a-dry-run: backlog
+  2-4-merge-your-features-into-the-public-tiles: backlog
+  2-5-publish-the-metadata-files-with-delta-upload: backlog
+  2-6-tilejson-cloudfront-invalidation-and-a-website-check: backlog
+  2-7-verify-the-public-tileset-and-restore-tiles: backlog
+  epic-2-retrospective: optional
+  epic-3: backlog
+  3-1-publishing-warns-when-a-kreis-is-not-my-own: backlog
+  3-2-id-clashes-between-kreise-are-detected: backlog
+  3-3-shared-objects-are-written-with-conditional-writes: backlog
+  3-4-two-contributors-two-databases-one-tileset: backlog
+  3-5-a-guide-for-a-contributor-without-technical-background: backlog
+  epic-3-retrospective: optional
+  epic-4: backlog
+  4-1-design-the-target-metadata-format-with-the-frontend: backlog
+  4-2-per-kreis-metadata-fragments: backlog
+  4-3-assemble-the-global-metadata-files-from-fragments: backlog
+  4-4-publish-fragments-and-assembled-files-with-delta-upload: backlog
+  4-5-old-and-new-format-side-by-side-until-the-frontend-has-switched: backlog
+  epic-4-retrospective: optional
