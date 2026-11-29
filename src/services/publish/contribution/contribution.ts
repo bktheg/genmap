@@ -11,8 +11,8 @@ import * as areaFid from '#kataster/areaFid';
 import * as manifestModule from '#services/publish/contribution/contributionManifest';
 import { consola } from 'consola';
 
-const CONTRIBUTION_FOLDER = 'out_kreise';
-const MANIFEST_FILE = 'manifest.json';
+const CONTRIBUTION_FOLDER = manifestModule.CONTRIBUTION_FOLDER;
+const MANIFEST_FILE = manifestModule.MANIFEST_FILE;
 
 export interface ContributionResult {
     failures:{ kreis:string, tile:tileExporter.TileSize }[];

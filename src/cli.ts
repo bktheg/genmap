@@ -18,6 +18,8 @@ import * as tileCache from '#services/preview/tileCache'
 import * as accessProbe from '#services/publish/store/accessProbe'
 import * as publishConfig from '#services/publish/store/publishConfig'
 import * as s3Client from '#services/publish/store/s3Client'
+import * as dryRun from '#services/publish/merge/dryRun'
+import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import { hideBin } from 'yargs/helpers'
 import * as database from '#utils/database'
 import * as path from 'path'
@@ -179,6 +181,57 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     consola.start('Erzeuge Beitrag')
     const result = await contribution.prepareContributions(kreise)
     if( result.failures.length > 0 ) {
+        process.exitCode = 1
+    }
+})
+.command('publish <kreise>', 'Vergleicht den lokalen Beitrag eines oder mehrerer Kreise mit dem veröffentlichten Stand (bisher nur mit --dry-run)', (yargs) => {
+    return yargs
+        .positional('kreise', {
+            type: 'string',
+            describe: 'Kreis-Id(s), kommagetrennt'
+        })
+        .option('dry-run', {
+            type: 'boolean',
+            description: 'Zeigt nur die Unterschiede zum veröffentlichten Stand, schreibt nichts'
+        })
+}, async (argv) => {
+    setLogLevel(argv.verbose)
+    try {
+        const kreise = publishConfig.validateKreisIds(argv.kreise as string)
+        if( !argv.dryRun ) {
+            throw new Error('Das eigentliche Veröffentlichen ist noch nicht freigeschaltet. Bitte mit --dry-run aufrufen.')
+        }
+        consola.start('Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)')
+        const baseDir = dryRun.defaultBaseDir()
+        warnAboutOverriddenVariables()
+        const store = s3Client.getStore()
+        try {
+            const results = await dryRun.dryRun(store, kreise, baseDir)
+            const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
+            for( const result of results ) {
+                const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
+                lines.forEach(line => consola.log(line))
+                if( result.diff.fidPrefixChanged.length > 0 ) {
+                    consola.warn('Die fidPrefix-Werte folgender Gemeinden unterscheiden sich vom veröffentlichten Stand: ' + result.diff.fidPrefixChanged.join(', '))
+                }
+                const s = manifestDiff.summarize(result.diff)
+                total.new += s.new
+                total.changed += s.changed
+                total.unchanged += s.unchanged
+                total.removed += s.removed
+            }
+            if( results.length > 1 ) {
+                consola.info('Insgesamt: neu: ' + total.new + ', geändert: ' + total.changed + ', unverändert: ' + total.unchanged + ', entfernt: ' + total.removed)
+            }
+            consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
+        }
+        finally {
+            s3Client.destroyStore()
+        }
+    }
+    catch( e ) {
+        consola.error(e.message)
+        consola.debug(e)
         process.exitCode = 1
     }
 })

@@ -80,3 +80,19 @@ describe('accessCheck', function () {
         });
     });
 });
+
+describe('accessCheck read helpers', function () {
+    it('isNoSuchKey should only accept a missing key', function () {
+        expect(access.isNoSuchKey({ name: 'NoSuchKey', $metadata: { httpStatusCode: 404 } })).to.equal(true);
+        expect(access.isNoSuchKey({ name: 'NotFound', $metadata: { httpStatusCode: 404 } })).to.equal(true);
+        expect(access.isNoSuchKey({ name: 'NoSuchBucket', $metadata: { httpStatusCode: 404 } })).to.equal(false);
+        expect(access.isNoSuchKey({ name: 'AccessDenied', $metadata: { httpStatusCode: 403 } })).to.equal(false);
+        expect(access.isNoSuchKey(null)).to.equal(false);
+    });
+    it('describeReadFailure should name the key', function () {
+        var key = 'manifests/dortmund/manifest.json';
+        expect(access.describeReadFailure(key, { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } })).to.contain(key);
+        expect(access.describeReadFailure(key, { name: 'TimeoutError' })).to.contain(key);
+        expect(access.describeReadFailure(key, { name: 'Weird', $metadata: { httpStatusCode: 500 } })).to.match(/Unerwarteter Fehler beim Lesen von manifests.*Weird, HTTP 500/);
+    });
+});

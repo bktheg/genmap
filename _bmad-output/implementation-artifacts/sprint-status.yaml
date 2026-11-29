@@ -1,5 +1,5 @@
 # generated: 2026-11-27
-# last_updated: 2026-11-28
+# last_updated: 2026-11-29
 # project: genmap
 # project_key: NOKEY
 # tracking_system: file-system
@@ -60,7 +60,7 @@ development_status:
   epic-2: in-progress
   2-1-publishing-access-configured-only-through-env: done
   2-2-create-the-contribution-of-one-or-more-kreise-locally: done
-  2-3-compare-with-the-published-state-in-a-dry-run: backlog
+  2-3-compare-with-the-published-state-in-a-dry-run: done
   2-4-merge-your-features-into-the-public-tiles: backlog
   2-5-publish-the-metadata-files-with-delta-upload: backlog
   2-6-tilejson-cloudfront-invalidation-and-a-website-check: backlog

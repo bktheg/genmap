@@ -87,3 +87,26 @@ export function problemMessage(problem:AccessProblem, what:string, detail?:strin
             return 'Unerwarteter Fehler bei: ' + what + (detail ? ' (' + detail + ')' : '') + '.'
     }
 }
+
+// GetObject of a key that does not exist: 404 NoSuchKey (only when ListBucket is allowed, otherwise 403).
+export function isNoSuchKey(error:any):boolean {
+    if( !error ) {
+        return false
+    }
+    const name = error.name || error.Code || error.code || ''
+    return name === 'NoSuchKey' || (!!error.$metadata && error.$metadata.httpStatusCode === 404 && name !== 'NoSuchBucket')
+}
+
+// German message for a failed read of one object; always names the key.
+export function describeReadFailure(key:string, error:any):string {
+    const problem = classifyAwsError(error)
+    const what = 'Lesen von ' + key
+    switch( problem ) {
+        case 'unknown':
+            return 'Unerwarteter Fehler beim Lesen von ' + key + ' (' + describeError(error) + ').'
+        case 'network':
+            return problemMessage(problem, what) + ' (' + what + ')'
+        default:
+            return problemMessage(problem, what) + (problem === 'denied' ? '' : ' (' + what + ')')
+    }
+}

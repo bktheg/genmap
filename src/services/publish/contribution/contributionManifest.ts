@@ -1,5 +1,8 @@
 import * as crypto from 'crypto';
 
+export const CONTRIBUTION_FOLDER = 'out_kreise';
+export const MANIFEST_FILE = 'manifest.json';
+
 export interface GemeindeEntry {
     id:string;
     fidPrefix:number;

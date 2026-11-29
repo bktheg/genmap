@@ -2,9 +2,9 @@ import { consola } from 'consola'
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from '@aws-sdk/client-s3'
 import { CreateInvalidationCommand } from '@aws-sdk/client-cloudfront'
 import * as accessCheck from '#services/publish/store/accessCheck'
+import { TILESET_PREFIX } from '#services/publish/store/objectKeys'
 import type { Store } from '#services/publish/store/s3Client'
 
-export const TILESET_PREFIX = 'tilesets/kataster1826/'
 export const PROBE_FILE = '.publish-check'
 
 export interface AccessCheckResult {
@@ -47,7 +47,7 @@ async function checkReadObject(store:Store, key:string):Promise<AccessCheckResul
         await store.s3.send(new GetObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
     }
     catch( e ) {
-        if( errorName(e) === 'NoSuchKey' || (e && e.$metadata && e.$metadata.httpStatusCode === 404 && errorName(e) !== 'NoSuchBucket') ) {
+        if( accessCheck.isNoSuchKey(e) ) {
             return { name, ok: true, message: 'ok' }
         }
         throw e

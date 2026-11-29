@@ -1,0 +1,11 @@
+export const TILESET_PREFIX = 'tilesets/kataster1826/'
+export const MANIFEST_PREFIX = 'manifests/'
+
+export function manifestKey(kreis:string):string {
+    return MANIFEST_PREFIX + kreis + '/manifest.json'
+}
+
+// tile is a manifest key "z/x/y"
+export function tileKey(tile:string):string {
+    return TILESET_PREFIX + tile + '.pbf'
+}
