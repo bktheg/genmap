@@ -20,6 +20,7 @@ import * as publishConfig from '#services/publish/store/publishConfig'
 import * as s3Client from '#services/publish/store/s3Client'
 import * as dryRun from '#services/publish/merge/dryRun'
 import * as manifestDiff from '#services/publish/merge/manifestDiff'
+import * as publishRun from '#services/publish/merge/publishRun'
 import { hideBin } from 'yargs/helpers'
 import * as database from '#utils/database'
 import * as path from 'path'
@@ -184,7 +185,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         process.exitCode = 1
     }
 })
-.command('publish <kreise>', 'Vergleicht den lokalen Beitrag eines oder mehrerer Kreise mit dem veröffentlichten Stand (bisher nur mit --dry-run)', (yargs) => {
+.command('publish <kreise>', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise in den öffentlichen Kacheln (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
     return yargs
         .positional('kreise', {
             type: 'string',
@@ -194,14 +195,16 @@ const parsedArgs = yargs.default(hideBin(process.argv))
             type: 'boolean',
             description: 'Zeigt nur die Unterschiede zum veröffentlichten Stand, schreibt nichts'
         })
+        .option('yes', {
+            type: 'boolean',
+            description: 'Schreibt nach der Planausgabe ohne Rückfrage'
+        })
 }, async (argv) => {
     setLogLevel(argv.verbose)
     try {
         const kreise = publishConfig.validateKreisIds(argv.kreise as string)
-        if( !argv.dryRun ) {
-            throw new Error('Das eigentliche Veröffentlichen ist noch nicht freigeschaltet. Bitte mit --dry-run aufrufen.')
-        }
-        consola.start('Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)')
+        const dry = !!argv.dryRun
+        consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
         const baseDir = dryRun.defaultBaseDir()
         warnAboutOverriddenVariables()
         const store = s3Client.getStore()
@@ -223,7 +226,27 @@ const parsedArgs = yargs.default(hideBin(process.argv))
             if( results.length > 1 ) {
                 consola.info('Insgesamt: neu: ' + total.new + ', geändert: ' + total.changed + ', unverändert: ' + total.unchanged + ', entfernt: ' + total.removed)
             }
-            consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
+            if( dry ) {
+                consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
+            }
+            else {
+                const cacheSeconds = publishConfig.readTileCacheSeconds(process.env)
+                const confirm = async () => {
+                    if( argv.yes ) {
+                        return true
+                    }
+                    if( !process.stdin.isTTY ) {
+                        throw new Error('Keine interaktive Eingabe möglich. Mit --yes wird ohne Rückfrage geschrieben. Es wurde nichts veröffentlicht.')
+                    }
+                    return !!(await consola.prompt('Diesen Plan jetzt in die öffentlichen Kacheln schreiben?', { type: 'confirm', initial: false }))
+                }
+                const run = await publishRun.publishRun(store, results, { baseDir, backupRoot: publishRun.defaultBackupRoot(), cacheSeconds, confirm })
+                consola.success('Veröffentlicht: ' + run.created + ' Kacheln neu, ' + run.replaced + ' ersetzt, ' + run.deleted + ' gelöscht, ' + run.unchanged + ' unverändert; Manifest geschrieben für: ' + (run.manifests.length > 0 ? run.manifests.join(', ') : 'keinen Kreis (unverändert)'))
+                if( run.backupDir ) {
+                    consola.info('Sicherung der ersetzten Kacheln: ' + run.backupDir + ' (bleibt bestehen, bis du den Ordner löschst)')
+                }
+                consola.info('tilejson und Metadaten werden erst von späteren Schritten veröffentlicht, die Webseite verwendet die Kacheln deshalb noch nicht.')
+            }
         }
         finally {
             s3Client.destroyStore()

@@ -96,3 +96,21 @@ describe('accessCheck read helpers', function () {
         expect(access.describeReadFailure(key, { name: 'Weird', $metadata: { httpStatusCode: 500 } })).to.match(/Unerwarteter Fehler beim Lesen von manifests.*Weird, HTTP 500/);
     });
 });
+
+describe('accessCheck write helpers', function () {
+    it('isConflict should accept 412, 409 and a vanished key, but not 403 or 500', function () {
+        expect(access.isConflict({ name: 'PreconditionFailed', $metadata: { httpStatusCode: 412 } })).to.equal(true);
+        expect(access.isConflict({ $metadata: { httpStatusCode: 412 } })).to.equal(true);
+        expect(access.isConflict({ name: 'ConditionalRequestConflict', $metadata: { httpStatusCode: 409 } })).to.equal(true);
+        expect(access.isConflict({ name: 'NoSuchKey', $metadata: { httpStatusCode: 404 } })).to.equal(true);
+        expect(access.isConflict({ name: 'AccessDenied', $metadata: { httpStatusCode: 403 } })).to.equal(false);
+        expect(access.isConflict({ name: 'InternalError', $metadata: { httpStatusCode: 500 } })).to.equal(false);
+        expect(access.isConflict(null)).to.equal(false);
+    });
+    it('describeWriteFailure should name the key', function () {
+        var key = 'tilesets/kataster1826/14/1/2.pbf';
+        expect(access.describeWriteFailure(key, { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } })).to.contain(key).and.to.contain('Berechtigung');
+        expect(access.describeWriteFailure(key, { name: 'TimeoutError' })).to.contain(key);
+        expect(access.describeWriteFailure(key, { name: 'Weird', $metadata: { httpStatusCode: 500 } })).to.match(/Unerwarteter Fehler beim Schreiben von tilesets.*Weird, HTTP 500/);
+    });
+});

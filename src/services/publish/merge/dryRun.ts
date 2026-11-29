@@ -8,6 +8,8 @@ import type { Store } from '#services/publish/store/s3Client'
 
 export interface KreisDiff {
     kreis:string
+    local:ContributionManifest
+    remote:ContributionManifest|null
     diff:manifestDiff.ManifestDiff
 }
 
@@ -28,7 +30,7 @@ export async function dryRun(store:Store, requested:string[], baseDir:string):Pr
     const result:KreisDiff[] = []
     for( let i = 0; i < kreise.length; i++ ) {
         const remote = await manifestStore.readRemoteManifest(store, kreise[i])
-        result.push({ kreis: kreise[i], diff: manifestDiff.compareManifests(locals[i], remote) })
+        result.push({ kreis: kreise[i], local: locals[i], remote, diff: manifestDiff.compareManifests(locals[i], remote) })
     }
     return result
 }

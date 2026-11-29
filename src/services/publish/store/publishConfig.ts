@@ -56,6 +56,26 @@ export function readPublishConfig(env:Environment):PublishConfig {
     }
 }
 
+export const DEFAULT_TILE_CACHE_SECONDS = 3600
+
+const MAX_TILE_CACHE_SECONDS = 31536000
+
+// Optional setting, not part of PUBLISH_VARIABLES (which are all mandatory).
+export function readTileCacheSeconds(env:Environment):number {
+    const value = env.TILE_CACHE_SECONDS
+    if( value === undefined || value === null || value.trim() === '' ) {
+        return DEFAULT_TILE_CACHE_SECONDS
+    }
+    const text = value.trim()
+    if( !/^\d+$/.test(text) || !Number.isSafeInteger(Number(text)) ) {
+        throw new Error('TILE_CACHE_SECONDS in der .env-Datei muss eine ganze Zahl von 0 oder größer sein (Sekunden), gefunden: "' + text + '"')
+    }
+    if( Number(text) > MAX_TILE_CACHE_SECONDS ) {
+        throw new Error('TILE_CACHE_SECONDS in der .env-Datei darf höchstens ' + MAX_TILE_CACHE_SECONDS + ' (ein Jahr) betragen, gefunden: "' + text + '"')
+    }
+    return Number(text)
+}
+
 export function maskKeyId(id:string):string {
     if( id.length < 12 ) {
         return '…' + id.slice(-4)

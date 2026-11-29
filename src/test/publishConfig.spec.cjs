@@ -144,4 +144,31 @@ describe('publishConfig', function () {
             });
         });
     });
+
+    describe('readTileCacheSeconds', function () {
+        it('should default to 3600 when unset or empty', function () {
+            expect(config.readTileCacheSeconds({})).to.equal(3600);
+            expect(config.readTileCacheSeconds({ TILE_CACHE_SECONDS: '  ' })).to.equal(3600);
+        });
+
+        it('should accept a non-negative integer', function () {
+            expect(config.readTileCacheSeconds({ TILE_CACHE_SECONDS: '0' })).to.equal(0);
+            expect(config.readTileCacheSeconds({ TILE_CACHE_SECONDS: ' 600 ' })).to.equal(600);
+        });
+
+        it('should reject more than one year', function () {
+            expect(config.readTileCacheSeconds({ TILE_CACHE_SECONDS: '31536000' })).to.equal(31536000);
+            expect(function () { config.readTileCacheSeconds({ TILE_CACHE_SECONDS: '31536001' }); }).to.throw(/TILE_CACHE_SECONDS/);
+        });
+
+        it('should reject everything else naming the variable', function () {
+            ['-1', '1.5', 'abc', '1e3'].forEach(function (value) {
+                expect(function () { config.readTileCacheSeconds({ TILE_CACHE_SECONDS: value }); }).to.throw(/TILE_CACHE_SECONDS/);
+            });
+        });
+
+        it('should not be a mandatory variable', function () {
+            expect(config.PUBLISH_VARIABLES.map(function (v) { return v.name; })).to.not.contain('TILE_CACHE_SECONDS');
+        });
+    });
 });

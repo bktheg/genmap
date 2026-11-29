@@ -58,3 +58,9 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - Blocking retries (`Atomics.wait` rename, `rmSync` retries up to 20 x 500 ms) now also apply to `export-tiles`.
 - No automated tests for `renderTileTree`, `swapFolder` failure/restore, `prepareContributions`.
 - fid prefix uniqueness across Kreise is not checked (belongs to Story 3.2).
+
+## Deferred from: code review of 2-4-merge-your-features-into-the-public-tiles (2026-11-29)
+
+- `forEachLimit` keeps only the first error; started work continues after a failure (`src/services/utils/concurrency.ts`).
+- No retry/backoff for S3 `SlowDown`/503 beyond the SDK defaults in `writePublicTile`/`deletePublicTile`.
+- No CloudFront invalidation after overwriting tiles that carry `max-age` caching; clients may see stale tiles up to `TILE_CACHE_SECONDS`.

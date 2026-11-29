@@ -110,3 +110,28 @@ export function describeReadFailure(key:string, error:any):string {
             return problemMessage(problem, what) + (problem === 'denied' ? '' : ' (' + what + ')')
     }
 }
+
+// A conditional write (IfMatch / IfNoneMatch) that did not match: 412, a concurrent conflicting request
+// (409 ConditionalRequestConflict) or, for IfMatch on a deleted key, NoSuchKey. The caller re-reads and retries.
+export function isConflict(error:any):boolean {
+    if( !error ) {
+        return false
+    }
+    const name = error.name || error.Code || error.code || ''
+    const status = error.$metadata && error.$metadata.httpStatusCode
+    return name === 'PreconditionFailed' || name === 'ConditionalRequestConflict' || name === 'NoSuchKey' || status === 412 || status === 409
+}
+
+// German message for a failed write or delete of one object; always names the key.
+export function describeWriteFailure(key:string, error:any):string {
+    const problem = classifyAwsError(error)
+    const what = 'Schreiben von ' + key
+    switch( problem ) {
+        case 'unknown':
+            return 'Unerwarteter Fehler beim Schreiben von ' + key + ' (' + describeError(error) + ').'
+        case 'denied':
+            return 'Es fehlt die Berechtigung zum Schreiben von ' + key + '.'
+        default:
+            return problemMessage(problem, what) + ' (' + what + ')'
+    }
+}

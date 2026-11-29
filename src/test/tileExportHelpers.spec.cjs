@@ -1,7 +1,7 @@
 var chai = require('chai');
 var expect = chai.expect;
 var zlib = require('zlib');
-var helpers = require('../services/map/kataster/tileExportHelpers');
+var helpers = Object.assign({}, require('../services/map/kataster/tileExportHelpers'), require('../services/utils/tileBytes'));
 
 describe('tileExportHelpers', function () {
     describe('gzipTile', function () {

@@ -6,7 +6,8 @@ import * as database from '#utils/database';
 import { renderTile, MISSING_TABLE_HINT } from '#kataster/tileRenderer';
 import { LAYERS, MAX_ZOOM, buildTilejson } from '#kataster/tileLayers';
 import { kreisPredicate } from '#kataster/tileQuery';
-import { gzipTile, tileFilePath, childTiles, classifyTileSize, tilejsonText, roundBounds } from '#kataster/tileExportHelpers';
+import { tileFilePath, childTiles, tilejsonText, roundBounds } from '#kataster/tileExportHelpers';
+import { gzipTile, classifyTileSize } from '#utils/tileBytes';
 import { consola } from 'consola';
 
 const WORLD_BOUNDS = [-180, -85.051129, 180, 85.051129];

@@ -19,7 +19,7 @@ function byCodeUnit(a:string, b:string):number {
     return a < b ? -1 : a > b ? 1 : 0
 }
 
-function byTile(a:string, b:string):number {
+export function byTile(a:string, b:string):number {
     const pa = a.split('/').map(Number)
     const pb = b.split('/').map(Number)
     return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2]
