@@ -64,3 +64,9 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - `forEachLimit` keeps only the first error; started work continues after a failure (`src/services/utils/concurrency.ts`).
 - No retry/backoff for S3 `SlowDown`/503 beyond the SDK defaults in `writePublicTile`/`deletePublicTile`.
 - No CloudFront invalidation after overwriting tiles that carry `max-age` caching; clients may see stale tiles up to `TILE_CACHE_SECONDS`.
+
+## Deferred from: code review of 2-5-publish-the-metadata-files-with-delta-upload (2026-11-29)
+
+- `docs/publishing-access.md`: the ListBucket policy JSON still limits prefixes to `tilesets/kataster1826/*` and `manifests/*`, while the prose says an unconditioned `ListBucket` is needed to publish new metadata keys; verify with a restricted account in Story 3.4.
+- Remote metadata objects without a local file (renamed or removed `parzellen_*.json`) are not reported or deleted by `publish --metadata`.
+- Metadata writes have no backup/rollback and send no `ChecksumSHA256` on PUT; post-write verification compares only our own `sha256` metadata and length (Story 3.3).

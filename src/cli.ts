@@ -21,6 +21,7 @@ import * as s3Client from '#services/publish/store/s3Client'
 import * as dryRun from '#services/publish/merge/dryRun'
 import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import * as publishRun from '#services/publish/merge/publishRun'
+import * as metadataRun from '#services/publish/merge/metadataRun'
 import { hideBin } from 'yargs/helpers'
 import * as database from '#utils/database'
 import * as path from 'path'
@@ -185,11 +186,15 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         process.exitCode = 1
     }
 })
-.command('publish <kreise>', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise in den öffentlichen Kacheln (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
+.command('publish [kreise]', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise in den öffentlichen Kacheln und/oder mit --metadata die Metadaten-Dateien (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
     return yargs
         .positional('kreise', {
             type: 'string',
             describe: 'Kreis-Id(s), kommagetrennt'
+        })
+        .option('metadata', {
+            type: 'boolean',
+            description: 'Veröffentlicht die Dateien aus KATASTER_PATH/out_metadata, nur geänderte werden hochgeladen'
         })
         .option('dry-run', {
             type: 'boolean',
@@ -202,50 +207,73 @@ const parsedArgs = yargs.default(hideBin(process.argv))
 }, async (argv) => {
     setLogLevel(argv.verbose)
     try {
-        const kreise = publishConfig.validateKreisIds(argv.kreise as string)
+        if( !argv.kreise && !argv.metadata ) {
+            throw new Error('Bitte Kreis-Id(s) angeben und/oder --metadata verwenden, zum Beispiel: genmap publish dortmund --metadata')
+        }
+        const kreise = argv.kreise ? publishConfig.validateKreisIds(argv.kreise as string) : []
         const dry = !!argv.dryRun
-        consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
         const baseDir = dryRun.defaultBaseDir()
+        if( argv.metadata && !process.env.KATASTER_PATH ) {
+            throw new Error('Die Umgebungsvariable KATASTER_PATH ist nicht gesetzt, der Ordner out_metadata kann nicht gefunden werden.')
+        }
+        if( !dry && !argv.yes && !process.stdin.isTTY ) {
+            throw new Error('Keine interaktive Eingabe möglich. Mit --yes wird ohne Rückfrage geschrieben. Es wurde nichts veröffentlicht.')
+        }
+        const metadataDir = argv.metadata ? path.join(process.env.KATASTER_PATH, 'out_metadata') : null
         warnAboutOverriddenVariables()
         const store = s3Client.getStore()
         try {
-            const results = await dryRun.dryRun(store, kreise, baseDir)
-            const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
-            for( const result of results ) {
-                const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
-                lines.forEach(line => consola.log(line))
-                if( result.diff.fidPrefixChanged.length > 0 ) {
-                    consola.warn('Die fidPrefix-Werte folgender Gemeinden unterscheiden sich vom veröffentlichten Stand: ' + result.diff.fidPrefixChanged.join(', '))
+            const confirmWith = (question:string) => async () => {
+                if( argv.yes ) {
+                    return true
                 }
-                const s = manifestDiff.summarize(result.diff)
-                total.new += s.new
-                total.changed += s.changed
-                total.unchanged += s.unchanged
-                total.removed += s.removed
+                if( !process.stdin.isTTY ) {
+                    throw new Error('Keine interaktive Eingabe möglich. Mit --yes wird ohne Rückfrage geschrieben. Es wurde nichts veröffentlicht.')
+                }
+                return !!(await consola.prompt(question, { type: 'confirm', initial: false }))
             }
-            if( results.length > 1 ) {
-                consola.info('Insgesamt: neu: ' + total.new + ', geändert: ' + total.changed + ', unverändert: ' + total.unchanged + ', entfernt: ' + total.removed)
-            }
-            if( dry ) {
-                consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
-            }
-            else {
-                const cacheSeconds = publishConfig.readTileCacheSeconds(process.env)
-                const confirm = async () => {
-                    if( argv.yes ) {
-                        return true
+            if( kreise.length > 0 ) {
+                consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
+                const results = await dryRun.dryRun(store, kreise, baseDir)
+                const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
+                for( const result of results ) {
+                    const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
+                    lines.forEach(line => consola.log(line))
+                    if( result.diff.fidPrefixChanged.length > 0 ) {
+                        consola.warn('Die fidPrefix-Werte folgender Gemeinden unterscheiden sich vom veröffentlichten Stand: ' + result.diff.fidPrefixChanged.join(', '))
                     }
-                    if( !process.stdin.isTTY ) {
-                        throw new Error('Keine interaktive Eingabe möglich. Mit --yes wird ohne Rückfrage geschrieben. Es wurde nichts veröffentlicht.')
+                    const s = manifestDiff.summarize(result.diff)
+                    total.new += s.new
+                    total.changed += s.changed
+                    total.unchanged += s.unchanged
+                    total.removed += s.removed
+                }
+                if( results.length > 1 ) {
+                    consola.info('Insgesamt: neu: ' + total.new + ', geändert: ' + total.changed + ', unverändert: ' + total.unchanged + ', entfernt: ' + total.removed)
+                }
+                if( dry ) {
+                    consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
+                }
+                else {
+                    const cacheSeconds = publishConfig.readTileCacheSeconds(process.env)
+                    const confirm = confirmWith('Diesen Plan jetzt in die öffentlichen Kacheln schreiben?')
+                    const run = await publishRun.publishRun(store, results, { baseDir, backupRoot: publishRun.defaultBackupRoot(), cacheSeconds, confirm })
+                    consola.success('Veröffentlicht: ' + run.created + ' Kacheln neu, ' + run.replaced + ' ersetzt, ' + run.deleted + ' gelöscht, ' + run.unchanged + ' unverändert; Manifest geschrieben für: ' + (run.manifests.length > 0 ? run.manifests.join(', ') : 'keinen Kreis (unverändert)'))
+                    if( run.backupDir ) {
+                        consola.info('Sicherung der ersetzten Kacheln: ' + run.backupDir + ' (bleibt bestehen, bis du den Ordner löschst)')
                     }
-                    return !!(await consola.prompt('Diesen Plan jetzt in die öffentlichen Kacheln schreiben?', { type: 'confirm', initial: false }))
+                    consola.info('tilejson wird erst von einem späteren Schritt veröffentlicht, die Webseite verwendet die Kacheln deshalb noch nicht.' + (argv.metadata ? '' : ' Die Metadaten gehen mit --metadata.'))
                 }
-                const run = await publishRun.publishRun(store, results, { baseDir, backupRoot: publishRun.defaultBackupRoot(), cacheSeconds, confirm })
-                consola.success('Veröffentlicht: ' + run.created + ' Kacheln neu, ' + run.replaced + ' ersetzt, ' + run.deleted + ' gelöscht, ' + run.unchanged + ' unverändert; Manifest geschrieben für: ' + (run.manifests.length > 0 ? run.manifests.join(', ') : 'keinen Kreis (unverändert)'))
-                if( run.backupDir ) {
-                    consola.info('Sicherung der ersetzten Kacheln: ' + run.backupDir + ' (bleibt bestehen, bis du den Ordner löschst)')
+            }
+            if( metadataDir ) {
+                consola.start(dry ? 'Vergleiche Metadaten mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Metadaten mit dem veröffentlichten Stand')
+                if( kreise.length > 0 && !dry && !argv.yes ) {
+                    consola.info('Ohne --yes wird für die Kacheln und für die Metadaten je einmal nachgefragt.')
                 }
-                consola.info('tilejson und Metadaten werden erst von späteren Schritten veröffentlicht, die Webseite verwendet die Kacheln deshalb noch nicht.')
+                const metadata = await metadataRun.publishMetadata(store, { dir: metadataDir, dryRun: dry, verbose: !!argv.verbose, confirm: confirmWith('Diese Metadaten-Dateien jetzt veröffentlichen?') })
+                if( metadata.changedPaths.length > 0 ) {
+                    consola.debug('Geänderte Pfade für die Auffrischung der Auslieferung: ' + metadata.changedPaths.join(', '))
+                }
             }
         }
         finally {

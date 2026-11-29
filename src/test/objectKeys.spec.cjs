@@ -7,5 +7,6 @@ describe('objectKeys', function () {
         expect(keys.MANIFEST_PREFIX).to.equal('manifests/');
         expect(keys.manifestKey('dortmund')).to.equal('manifests/dortmund/manifest.json');
         expect(keys.tileKey('14/8530/5451')).to.equal('tilesets/kataster1826/14/8530/5451.pbf');
+        expect(keys.metadataKey('admin.json')).to.equal('admin.json');
     });
 });

@@ -25,7 +25,7 @@ export async function getAllEigentuemer():Promise<Mutterrolle[]> {
                 FROM kataster_urkataster_info as i JOIN kataster_metadata_fluren as f on i.gemeinde=f.gemeinde and i.flur=f.id
                 WHERE f.done=TRUE
                 GROUP BY i.gemeinde,i.mutterrolle,i.eigentuemer 
-                ORDER BY i.gemeinde,i.eigentuemer`
+                ORDER BY i.gemeinde,i.eigentuemer,i.mutterrolle`
     })
 
     const result = [];

@@ -1,0 +1,54 @@
+import { HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
+import * as accessCheck from '#services/publish/store/accessCheck'
+import * as objectKeys from '#services/publish/store/objectKeys'
+import type { Store } from '#services/publish/store/s3Client'
+import type { WriteResult } from '#services/publish/store/tileStore'
+
+export interface RemoteMetadata {
+    etag:string
+    sha256:string|null
+    contentLength:number
+}
+
+// null if the object does not exist. A 403 is NOT "missing" (S3 answers 403 for a missing key without ListBucket).
+export async function headMetadata(store:Store, fileName:string):Promise<RemoteMetadata|null> {
+    const key = objectKeys.metadataKey(fileName)
+    try {
+        const response = await store.s3.send(new HeadObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
+        if( !response.ETag ) {
+            throw new Error('Für ' + key + ' wurde kein ETag geliefert, bedingtes Schreiben ist nicht möglich.')
+        }
+        const metadata = response.Metadata || {}
+        const sha256 = Object.prototype.hasOwnProperty.call(metadata, 'sha256') && metadata['sha256'] ? String(metadata['sha256']).toLowerCase() : null
+        return { etag: response.ETag, sha256, contentLength: response.ContentLength }
+    }
+    catch( e ) {
+        if( accessCheck.isNoSuchKey(e) ) {
+            return null
+        }
+        throw new Error(e && e.message && e.message.indexOf(key) >= 0 ? e.message : accessCheck.describeReadFailure(key, e))
+    }
+}
+
+// etag null: the object must not exist yet (IfNoneMatch '*'), otherwise the ETag that was read (IfMatch).
+export async function writeMetadata(store:Store, fileName:string, bytes:Buffer, sha256:string, etag:string|null):Promise<WriteResult> {
+    const key = objectKeys.metadataKey(fileName)
+    try {
+        await store.s3.send(new PutObjectCommand({
+            Bucket: store.config.publicBucket,
+            Key: key,
+            Body: bytes,
+            ContentType: 'application/json',
+            CacheControl: 'no-cache',
+            Metadata: { sha256 },
+            ...(etag === null ? { IfNoneMatch: '*' } : { IfMatch: etag })
+        }))
+        return 'written'
+    }
+    catch( e ) {
+        if( accessCheck.isConflict(e) ) {
+            return 'conflict'
+        }
+        throw new Error(accessCheck.describeWriteFailure(key, e))
+    }
+}

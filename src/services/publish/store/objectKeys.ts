@@ -9,3 +9,8 @@ export function manifestKey(kreis:string):string {
 export function tileKey(tile:string):string {
     return TILESET_PREFIX + tile + '.pbf'
 }
+
+// Metadata files live at the bucket root under their own file name (the keys the frontend requests).
+export function metadataKey(fileName:string):string {
+    return fileName
+}
