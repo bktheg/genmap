@@ -171,15 +171,13 @@ export async function generateMetadata() {
     const buildings = await mapReader.readImportantBuildings();
     await metadataJsonWriter.writeMetadataBezeichnungenJson(bezeichnungen,strassen, buildings);
 
-    consola.start("Schreibe alle Eigentümer (JSON)");
-    const eigentuemer = await mutterrolle.getAllEigentuemer();
-    checkEigentuemerComplete(eigentuemer);
-    await metadataJsonWriter.writeMutterrollenEigentuemer(eigentuemer);
-
     consola.start("Schreibe Mutterrollen (JSON)");
 
+    const allMutterrollen:mutterrolle.Mutterrolle[] = [];
     for( const gemeinde of gemeindeType.GEMEINDEN ) {
-        const mutterrollen = await mutterrolle.getAllMutterrollen(gemeinde);
+        const registry = gemeinde.getFlure().some(flur => flur.isDone()) ? await parzellenReader.readParzellen(gemeinde) : undefined;
+        const mutterrollen = await mutterrolle.getAllMutterrollen(gemeinde, registry);
+        allMutterrollen.push(...mutterrollen);
         if( mutterrollen.length > 0 ) {
             await metadataJsonWriter.writeMutterrollen(gemeinde, mutterrollen);
         }
@@ -187,6 +185,11 @@ export async function generateMetadata() {
             consola.warn("Mutterrolle für Gemeinde "+gemeinde.getId()+" erwartet, aber keine Daten vorhanden. Überspringe.");
         }
     }
+
+    consola.start("Schreibe alle Eigentümer (JSON)");
+    const eigentuemer = mutterrolle.mergeEigentuemer(await mutterrolle.getAllEigentuemer(), allMutterrollen);
+    checkEigentuemerComplete(eigentuemer);
+    await metadataJsonWriter.writeMutterrollenEigentuemer(eigentuemer);
 
     const allParzellen:mapReader.Parzelle[] = []
     consola.start("Schreibe Parzellen pro Gemeinde (JSON)");

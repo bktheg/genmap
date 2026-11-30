@@ -22,7 +22,7 @@ function writeMetadataJson(fileName:string, data:any) {
 }
 
 function roundCoords(coords:number[]) {
-    return coords.map(c => Math.round(c*10000)/10000);
+    return coords?.map(c => Math.round(c*10000)/10000);
 }
 
 type AdminExport = {
@@ -316,19 +316,21 @@ type MutterrolleRowExport = {
 
 type MutterrolleExport = {
     n:string,
-    r:MutterrolleRowExport[]
+    r:MutterrolleRowExport[],
+    u:MutterrolleRowExport[] // unterflaechen (z.B. Haeuser auf Parzellen anderer Eigentuemer)
 }
 
 export async function writeMutterrollen(gemeinde:gemeindeType.GemeindeId, mutterrollen:mutterrolle.Mutterrolle[]) {
     const out = {};
 
     for( const e of mutterrollen ) {
-        const mappedRows:MutterrolleRowExport[] = e.rows.map(row => {
+        const mapRow = (row:{flurNr:number, flaeche:string, klasse:string, kulturart:string, lage:string, parzelle:string, reinertrag:string, location:number[]}):MutterrolleRowExport => {
             return {f:row.flurNr, a:row.flaeche, k:row.klasse, t:row.kulturart, l:row.lage, p:row.parzelle, e:gemeinde.isExportReinertrag() ? row.reinertrag : null, x:roundCoords(row.location)}
-        });
+        };
         out[e.artikelNr] = {
             n:e.name,
-            r:mappedRows
+            r:e.rows.map(mapRow),
+            u:e.subareas.map(mapRow)
         } as MutterrolleExport;
     }
     writeMetadataJson("mutterrollen_"+gemeinde.getId()+".json", out);
