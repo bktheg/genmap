@@ -3,16 +3,30 @@ import * as path from 'path';
 import * as fs from 'fs';
 import logger from 'morgan';
 import { buildTilejson } from '#kataster/tileLayers';
-import { tileDataBounds } from '#kataster/tileExporter';
+import { tileDataBounds, WORLD_BOUNDS } from '#kataster/tileExporter';
+import { createBoundsProvider } from '#services/preview/boundsProvider';
 import vectortiles from '#services/preview/vectortiles';
 import { consola } from 'consola';
 
 const katasterPath = process.env.KATASTER_PATH
 const port = process.env.PREVIEW_PORT || 9000
 let boundsFallbackLogged = false
+const BOUNDS_TIMEOUT_MS = 2000
+const BOUNDS_RETRY_MS = 30000
 
 export function start():void {
     var app = express();
+    const getBounds = createBoundsProvider(() => tileDataBounds(), {
+        fallback: WORLD_BOUNDS,
+        timeoutMs: BOUNDS_TIMEOUT_MS,
+        retryAfterMs: BOUNDS_RETRY_MS,
+        onFailure: message => {
+            if (!boundsFallbackLogged) {
+                boundsFallbackLogged = true;
+                consola.warn(`tilejson mit Weltausdehnung: ${message}`);
+            }
+        }
+    });
 
     console.log(process.cwd())
 
@@ -43,16 +57,7 @@ export function start():void {
     });
     app.use('/tilesets', express.static(katasterPath+'/tilesets'));
     app.get('/tilejson.json', async (req, res) => {
-        let bounds = [-180, -85.051129, 180, 85.051129];
-        try {
-            bounds = await tileDataBounds();
-        }
-        catch (e) {
-            if (!boundsFallbackLogged) {
-                boundsFallbackLogged = true;
-                consola.warn(`tilejson mit Weltausdehnung: ${e.message}`);
-            }
-        }
+        const bounds = await getBounds();
         res.json(buildTilejson(`${req.protocol}://${req.get('host')}`, bounds, 'tiles'));
     });
     app.use('/tiles', vectortiles);
