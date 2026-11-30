@@ -2,6 +2,7 @@ import * as database from '#utils/database';
 import * as gemeindeType from '#kataster/gemeindeType';
 import { assertPostgisVersion } from '#kataster/postgisVersion';
 import { assignOwnerColors } from '#kataster/ownerColors';
+import { selectGemeindenForTiles } from '#kataster/tileGemeinden';
 import { consola } from 'consola';
 
 const TILE_TABLES = ['areas', 'merged', 'buildings', 'strassen', 'bezeichnungen', 'orte', 'admin'].map(n => `kataster_tile_${n}`);
@@ -168,7 +169,7 @@ export async function rebuildTileTables(gemeinde:gemeindeType.GemeindeId|null):P
 
     const gemeinden = gemeinde != null
         ? [gemeinde]
-        : gemeindeType.GEMEINDEN.slice().sort((a, b) => a.getId() < b.getId() ? -1 : (a.getId() > b.getId() ? 1 : 0));
+        : selectGemeindenForTiles(gemeindeType.GEMEINDEN);
 
     if( gemeinde == null ) {
         const ids = gemeinden.map(g => g.getId());
