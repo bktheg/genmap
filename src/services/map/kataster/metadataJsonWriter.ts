@@ -366,7 +366,7 @@ type ParzelleExport = {
     u:SubAreaExport[] // unterflaechen
 }
 
-export async function writeMetadataParzellen(gemeinde:gemeindeType.GemeindeId, flur:number, parzellen:mapReader.Parzelle[]) {
+export async function writeMetadataParzellen(gemeinde:gemeindeType.GemeindeId, flur:number, parzellen:mapReader.Parzelle[], ownerNames?:Map<string,string>) {
     const out = [];
 
     for( const e of parzellen ) {
@@ -387,7 +387,7 @@ export async function writeMetadataParzellen(gemeinde:gemeindeType.GemeindeId, f
             b: e.buildings != null ? e.buildings.map(b => {return {b:b.bezeichnung, n:b.hnr, t:b.typ} as ParzelleBuildingExport}) : null,
             u: (e.subareas ?? []).map(sa => {
                 return {
-                    e:sa.eigentuemer,
+                    e:(sa.mutterrolle ? ownerNames?.get(sa.mutterrolle) : null) || sa.eigentuemer, // Name der Mutterrolle (Master/DB) vor Flurbuch-Name
                     a:sa.mutterrolle,
                     t:sa.typPlain,
                     k:sa.klasse,

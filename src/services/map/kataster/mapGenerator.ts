@@ -198,11 +198,12 @@ export async function generateMetadata() {
             continue;
         }
         const registry = await parzellenReader.readParzellen(gemeinde);
+        const ownerNames = new Map(allMutterrollen.filter(m => m.gemeinde.getId() == gemeinde.getId()).map(m => [m.artikelNr, m.name] as [string,string]));
         for( const flur of gemeinde.getFlure() ) {
             if( flur.isDone() ) {
                 const parzellen = await mapReader.readParzellen(gemeinde, flur.getId(), registry);
                 allParzellen.push(...parzellen)
-                await metadataJsonWriter.writeMetadataParzellen(gemeinde, flur.getId(), parzellen);
+                await metadataJsonWriter.writeMetadataParzellen(gemeinde, flur.getId(), parzellen, ownerNames);
             }
         }
     }
