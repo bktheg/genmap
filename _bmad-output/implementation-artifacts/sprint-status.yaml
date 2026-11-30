@@ -63,7 +63,7 @@ development_status:
   2-3-compare-with-the-published-state-in-a-dry-run: done
   2-4-merge-your-features-into-the-public-tiles: done
   2-5-publish-the-metadata-files-with-delta-upload: done
-  2-6-tilejson-cloudfront-invalidation-and-a-website-check: in-progress
+  2-6-tilejson-cloudfront-invalidation-and-a-website-check: done
   2-7-verify-the-public-tileset-and-restore-tiles: backlog
   epic-2-retrospective: optional
   epic-3: backlog
