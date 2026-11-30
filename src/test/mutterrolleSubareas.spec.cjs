@@ -34,4 +34,12 @@ describe('mutterrolle subareas', function () {
         var res = mr.mergeEigentuemer(base, [new mr.Mutterrolle('5', 'Bauer', g), new mr.Mutterrolle('99', 'Anton', g)]);
         expect(res.map(function (e) { return e.artikelNr; })).to.deep.equal(['99', '5']);
     });
+
+    it('should prefer the master name for a new Mutterrolle', function () {
+        var g = gem('g1');
+        var map = new Map();
+        mr.addSubareas(map, g, [{ flur: 1, nr: '1', subareas: [{ eigentuemer: 'Flurbuch Name', mutterrolle: '7' }] }],
+            function () { return null; }, function () { return null; }, function (m) { return m == '7' ? 'Master Name' : undefined; });
+        expect(map.get('7').name).to.equal('Master Name');
+    });
 });

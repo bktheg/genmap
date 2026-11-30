@@ -41,14 +41,15 @@ export function addSubareas(
         gemeinde:gemeindeType.GemeindeId,
         parzellen:Iterable<{flur:number, nr:string, subareas:parzellenReader.SubArea[]}>,
         lageOf:(flur:number, nr:string)=>string,
-        locationOf:(flur:number, nr:string)=>number[]):void {
+        locationOf:(flur:number, nr:string)=>number[],
+        masterName?:(mutterrolle:string)=>string):void {
     for( const p of parzellen ) {
         for( const sa of p.subareas ) {
             if( !sa.mutterrolle ) {
                 continue;
             }
             if( !mutterrollen.has(sa.mutterrolle) ) {
-                mutterrollen.set(sa.mutterrolle, new Mutterrolle(sa.mutterrolle, sa.eigentuemer, gemeinde));
+                mutterrollen.set(sa.mutterrolle, new Mutterrolle(sa.mutterrolle, masterName?.(sa.mutterrolle) || sa.eigentuemer, gemeinde));
             }
             mutterrollen.get(sa.mutterrolle).subareas.push(
                 new MutterrolleSubArea(p.flur, p.nr, lageOf(p.flur, p.nr), sa.typPlain, sa.flaeche, sa.klasse, sa.reinertrag, locationOf(p.flur, p.nr))

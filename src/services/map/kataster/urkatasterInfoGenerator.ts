@@ -186,6 +186,17 @@ function createOwnerMap(gemeinde:gemeindeType.GemeindeId):Map<string,Mutterrolle
     return ownerMap;
 }
 
+/** Eigentümernamen aus mutterrollen-master.xlsx und den Mutterrollen-Namenslisten, Schlüssel "<gemeinde>-<mutterrolle>" */
+export function loadMasterOwners():Map<string,string> {
+    const masterOwner = readOwnerMapFromExcel(`${katasterPath}/mutterrollen-master.xlsx`);
+    for( const entry of mutterrolleNameListReader.readAll()) {
+        if( entry[1].getFullName() ) {
+            masterOwner.set(entry[0], entry[1].getFullName());
+        }
+    }
+    return masterOwner;
+}
+
 export async function generateUrkatasterInfo(gemeinde:gemeindeType.GemeindeId) {
     consola.start("Erzeuge Zusatzinformationen für Gemeinde", gemeinde?.getId() || "*")
 
@@ -193,12 +204,7 @@ export async function generateUrkatasterInfo(gemeinde:gemeindeType.GemeindeId) {
 
     const currentAreas:Map<string,DbArea> = await readDbAreas(gemeinde);
 
-    const masterOwner = readOwnerMapFromExcel(`${katasterPath}/mutterrollen-master.xlsx`);
-    for( const entry of mutterrolleNameListReader.readAll()) {
-        if( entry[1].getFullName() ) {
-            masterOwner.set(entry[0], entry[1].getFullName());
-        }
-    }
+    const masterOwner = loadMasterOwners();
     const ownerMap = createOwnerMap(gemeinde);
     const warnings = new Set<string>();
 

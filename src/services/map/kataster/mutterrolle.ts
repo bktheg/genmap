@@ -1,5 +1,6 @@
 import * as database from '#utils/database'
 import * as gemeindeType from '#kataster/gemeindeType'
+import {loadMasterOwners} from '#kataster/urkatasterInfoGenerator'
 import type * as parzellenReader from '#kataster/parzellenReader'
 import {Mutterrolle, MutterrolleParzelle, addSubareas} from '#kataster/mutterrolleModel'
 
@@ -59,7 +60,9 @@ export async function getAllMutterrollen(gemeinde:gemeindeType.GemeindeId, regis
 
     if( registry ) {
         const parzellen = registry.all().filter(p => p.gemeinde.getId() == gemeinde.getId() && gemeinde.getFlur(p.flur)?.isDone());
-        addSubareas(result, gemeinde, parzellen, (flur, nr) => lageMap.get(flur+"-"+nr), (flur, nr) => locMap.get(gemeinde.getId()+"-"+flur+"-"+nr));
+        const masterOwner = loadMasterOwners();
+        addSubareas(result, gemeinde, parzellen, (flur, nr) => lageMap.get(flur+"-"+nr), (flur, nr) => locMap.get(gemeinde.getId()+"-"+flur+"-"+nr),
+            mutterrolleNr => masterOwner.get(gemeinde.getId()+"-"+mutterrolleNr));
     }
 
     return new Array(...result.values());
