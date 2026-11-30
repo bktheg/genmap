@@ -13,7 +13,7 @@ describe('tileLayers', function () {
 
         it('should expose the areas attributes with fid as feature id and without id', function () {
             var areas = tileLayers.LAYERS[0];
-            expect(areas.columns).to.deep.equal(['gemeinde', 'flur', 'flurstueck', 'flaeche', 'eigentuemer', 'artikel', 'typplain', 'typ']);
+            expect(areas.columns).to.deep.equal(['gemeinde', 'flur', 'flurstueck', 'flaeche', 'eigentuemer', 'artikel', 'typplain', 'typ', 'ownerColor']);
             expect(areas.idColumn).to.equal('fid');
             expect(areas.columns).to.not.include('id');
         });

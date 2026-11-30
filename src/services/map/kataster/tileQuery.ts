@@ -36,7 +36,7 @@ export function buildLayerSql(layer:TileLayer, withKreis:boolean, doneOnly:boole
     }
 
     const geom = layer.simplify ? 'CASE WHEN $4::float8 > 0 THEN ST_SimplifyPreserveTopology(t.geom, $4::float8) ELSE t.geom END' : 't.geom';
-    const columns = (layer.idColumn != null ? [layer.idColumn] : []).concat(layer.columns).map(c => `t.${c}`).join(', ');
+    const columns = (layer.idColumn != null ? [layer.idColumn] : []).concat(layer.columns).map(c => /^[a-z_]+$/.test(c) ? `t.${c}` : `t."${c}"`).join(', ');
     const idArg = layer.idColumn != null ? `, '${layer.idColumn}'` : '';
 
     const text = `SELECT ST_AsMVT(q, '${layer.name}', ${extent}, 'geom'${idArg}) AS m FROM (

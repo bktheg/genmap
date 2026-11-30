@@ -18,14 +18,15 @@ export interface TileLayer {
     simplify:boolean;
     thinFullZoom?:number;
     numberColumns?:string[];
+    booleanColumns?:string[];
 }
 
 const GEMEINDE_ORDER = 'gemeinde COLLATE "C", rid';
 
 export const LAYERS:TileLayer[] = [
-    { name: 'kataster_areas_1826v2', table: 'kataster_tile_areas', columns: ['gemeinde', 'flur', 'flurstueck', 'flaeche', 'eigentuemer', 'artikel', 'typplain', 'typ'], idColumn: 'fid', orderBy: 'fid', scope: 'gemeinde', zoomRule: 'areasMinZoom', simplify: true, numberColumns: ['flur', 'typ'] },
+    { name: 'kataster_areas_1826v2', table: 'kataster_tile_areas', columns: ['gemeinde', 'flur', 'flurstueck', 'flaeche', 'eigentuemer', 'artikel', 'typplain', 'typ', 'ownerColor'], idColumn: 'fid', orderBy: 'fid', scope: 'gemeinde', zoomRule: 'areasMinZoom', simplify: true, numberColumns: ['flur', 'typ'] },
     { name: 'kataster_areas_merged_1826', table: 'kataster_tile_merged', columns: ['gemeinde', 'flur', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', zoomRule: 'mergedMaxZoom', simplify: true, numberColumns: ['flur', 'typ'] },
-    { name: 'kataster_buildings_1826', table: 'kataster_tile_buildings', columns: ['gemeinde', 'flur', 'flurstueck', 'bezeichnung', 'typ', 'hnr'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: true, numberColumns: ['flur'] },
+    { name: 'kataster_buildings_1826', table: 'kataster_tile_buildings', columns: ['gemeinde', 'flur', 'flurstueck', 'bezeichnung', 'typ', 'hnr', 'important'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: true, numberColumns: ['flur'], booleanColumns: ['important'] },
     { name: 'kataster_strassen_1826', table: 'kataster_tile_strassen', columns: ['gemeinde', 'name'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: true },
     { name: 'kataster_bezeichnungen_1826v3', table: 'kataster_tile_bezeichnungen', columns: ['gemeinde', 'flur', 'name', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: false, thinFullZoom: BEZEICHNUNGEN_FULL_ZOOM, numberColumns: ['flur', 'typ'] },
     { name: 'kataster_orte_1826v1', table: 'kataster_tile_orte', columns: ['gemeinde', 'flur', 'name', 'typ'], orderBy: GEMEINDE_ORDER, scope: 'gemeinde', simplify: false, thinFullZoom: ORTE_FULL_ZOOM, numberColumns: ['flur', 'typ'] },
@@ -61,8 +62,9 @@ export function buildTilejson(serverUrl:string, bounds:number[], tilePath:string
     const vectorLayers = LAYERS.map(layer => {
         const numbers = layer.numberColumns || [];
         const fields:{[name:string]:string} = {};
+        const booleans = layer.booleanColumns || [];
         layer.columns.forEach(c => {
-            fields[c] = numbers.indexOf(c) >= 0 ? 'Number' : 'String';
+            fields[c] = numbers.indexOf(c) >= 0 ? 'Number' : (booleans.indexOf(c) >= 0 ? 'Boolean' : 'String');
         });
         return { description: '', fields, id: layer.name, maxzoom: MAX_ZOOM, minzoom: 0 };
     });
