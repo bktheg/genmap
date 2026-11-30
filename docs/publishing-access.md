@@ -97,6 +97,19 @@ Ohne `--kreis` erscheint zusätzlich `Schreiben der Kreis-Übersicht: nicht gepr
 ✖ 1 Prüfung ist fehlgeschlagen
 ```
 
+### Was `publish` am Ende meldet
+
+Nach dem Veröffentlichen der Kacheln schreibt `genmap publish <kreise>` die Datei `tilesets/kataster1826/tilejson.json`, frischt die geänderten Pfade in der Auslieferung auf (nie `/*`, die Kacheln werden nicht aufgefrischt) und prüft zum Schluss über `SERVER_URL`, ob die Webseite das Kachelset sieht:
+
+| Meldung | Bedeutung und was zu tun ist |
+| --- | --- |
+| `Die Webseite sieht das Kachelset: tilejson und Kachel … sind über … erreichbar (gzip, Ebenen: …).` | Alles in Ordnung. |
+| `Die tilejson-Datei ist erreichbar, zeigt aber noch den alten Inhalt. Die Auffrischung … läuft möglicherweise noch …` | Nur eine Warnung. Das Auffrischen dauert bis zu einigen Minuten, dann `genmap publish <kreise>` noch einmal ausführen (es wird nichts erneut geschrieben, nur geprüft). |
+| `Die Webseite sieht das Kachelset möglicherweise nicht:` mit Zeilen zu Status, gzip oder Ebenen | Die Daten sind veröffentlicht, aber über `SERVER_URL` kommt etwas Falsches an (z. B. falsche Adresse, Kachel nicht erreichbar, keine gzip-Auslieferung). Zeilen an den Betreuer weitergeben. Der Befehl endet mit Fehlercode 1. |
+| `Die Daten sind veröffentlicht, aber die Auffrischung der Auslieferung ist fehlgeschlagen: …` | Es wurde nichts zurückgenommen. Die Meldung nennt die Pfade, die noch aufgefrischt werden müssen, und die fehlende Berechtigung (`cloudfront:CreateInvalidation`). Betreuer informieren. |
+
+Die Datei `tilejson.json` enthält die echte `SERVER_URL` (Mapbox GL ersetzt keinen Platzhalter); `export-tiles` behält dagegen `{{SERVER_URL}}` für den lokalen Gebrauch. Alle Mitwirkenden müssen dieselbe `SERVER_URL` eintragen (es ist die öffentliche Adresse), sonst überschreiben sie die Datei gegenseitig. Ihr Inhalt (`bounds`) ergibt sich allein aus den Kreis-Übersichten `manifests/*/manifest.json`, daher ist sie für alle gleich.
+
 ### Wichtig
 
 Die Datei `.env` enthält Ihr geheimes Passwort. Sie darf **niemals** verschickt, in ein Projekt hochgeladen (commit) oder weitergegeben werden. Sie ist von Git ausgeschlossen; lassen Sie es dabei. Ist die Datei doch einmal in falsche Hände geraten, sofort den Betreuer informieren: Der Schlüssel wird dann gesperrt und ein neuer ausgestellt.
@@ -177,6 +190,7 @@ Hinweise:
 
 - **Gemeinsame Kacheln:** Veröffentlichen liest, überschreibt und löscht Kacheln, die mehrere Kreise gemeinsam haben. Die Richtlinie kann das nicht auf die eigenen Objekte einschränken. genmap sorgt selbst dafür, dass nur die Objekte des eigenen Kreises verändert werden.
 - **Metadaten-Dateien:** `genmap publish --metadata` lädt nur Dateien hoch, die sich geändert haben. Dafür vergleicht es vorher die Prüfsumme der lokalen Datei mit der der veröffentlichten (`HeadObject`, gehört zu `s3:GetObject`), deshalb braucht die Richtlinie neben dem Schreiben auch das Lesen dieser Dateien. Die Dateien liegen im Wurzelverzeichnis des Speichers und heißen wie in `out_metadata` (`admin.json`, `allparzellen.json`, `eigentuemer.json`, `bezeichnungen.json`, `parzellen_<gemeinde>_<flur>.json`, `mutterrollen_<gemeinde>.json`, `haeuserbuch_<gemeinde>.json`); die Muster mit `*` ersetzen rund 270 Einzeleinträge. Die globalen Dateien soll bis zu Epic 4 (Fragmente) nur eine Person veröffentlichen.
+- **`tilejson.json` und das Auflisten von `manifests/`:** Die tilejson-Datei liegt unter `tilesets/kataster1826/*` und braucht keine neue Berechtigung. `publish` listet aber `manifests/` (`s3:ListBucket` mit Präfix `manifests/`, durch die Bedingung `manifests/*` bereits erlaubt), um alle Kreis-Übersichten zu lesen und daraus die `bounds` zu berechnen. Das Auffrischen der Auslieferung braucht `cloudfront:CreateInvalidation`, das `publish-check` bereits prüft.
 - **Fehlende Metadaten-Datei und `ListBucket`:** Ohne `s3:ListBucket` antwortet der Speicher auf eine Anfrage nach einer noch nicht vorhandenen Datei mit „kein Zugriff“ (403) statt „nicht vorhanden“ (404). `publish --metadata` bricht dann ab, statt die Datei für neu zu halten. Die Bedingung der Richtlinie oben erlaubt das Auflisten nur für `tilesets/kataster1826/*` und `manifests/*`; für ein Erstveröffentlichen von Metadaten mit einem eingeschränkten Zugang ist eine weitere Berechtigung `s3:ListBucket` ohne diese Bedingung nötig. Mit dem Zugang des Betreuers ist das nicht aufgefallen; mit einem eingeschränkten Zugang wird es erst in Story 3.4 geprüft.
 - **Metadaten veröffentlichen:** `genmap publish --metadata [--dry-run] [--yes]` (auch zusammen mit Kreisen: `genmap publish dortmund --metadata`, dann zuerst die Kacheln). `--dry-run` zeigt nur neu/geändert/unverändert und schreibt nichts. Nach dem Schreiben wird jede Datei noch einmal geprüft.
 - **Prüfung ohne Änderung:** `publish-check` schreibt bewusst nichts. Die Schreibrechte werden mit einer Schreibanfrage geprüft, die an einer Bedingung scheitern muss (`.publish-check` in den eigenen Ordnern), und die Berechtigung für die Auffrischung mit einer absichtlich ungültigen Anfrage.

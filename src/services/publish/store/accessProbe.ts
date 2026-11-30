@@ -6,6 +6,7 @@ import { TILESET_PREFIX } from '#services/publish/store/objectKeys'
 import type { Store } from '#services/publish/store/s3Client'
 
 export const PROBE_FILE = '.publish-check'
+export const NO_SUCH_DISTRIBUTION = 'Die Auslieferung existiert nicht, bitte AWS_CLOUDFRONT_DISTRIBUTION_ID prüfen.'
 
 export interface AccessCheckResult {
     name:string
@@ -98,7 +99,7 @@ async function checkInvalidation(store:Store):Promise<AccessCheckResult> {
             return { name, ok: true, message: 'ok' }
         }
         if( code === 'NoSuchDistribution' ) {
-            return { name, ok: false, message: 'Die Auslieferung existiert nicht, bitte AWS_CLOUDFRONT_DISTRIBUTION_ID prüfen.' }
+            return { name, ok: false, message: NO_SUCH_DISTRIBUTION }
         }
         throw e
     }

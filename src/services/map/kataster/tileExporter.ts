@@ -10,7 +10,7 @@ import { tileFilePath, childTiles, tilejsonText, roundBounds } from '#kataster/t
 import { gzipTile, classifyTileSize } from '#utils/tileBytes';
 import { consola } from 'consola';
 
-const WORLD_BOUNDS = [-180, -85.051129, 180, 85.051129];
+export const WORLD_BOUNDS = [-180, -85.051129, 180, 85.051129];
 const MAX_PRINTED_WARNINGS = 50;
 const WORKERS = 4;
 

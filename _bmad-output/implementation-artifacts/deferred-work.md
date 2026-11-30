@@ -70,3 +70,10 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - `docs/publishing-access.md`: the ListBucket policy JSON still limits prefixes to `tilesets/kataster1826/*` and `manifests/*`, while the prose says an unconditioned `ListBucket` is needed to publish new metadata keys; verify with a restricted account in Story 3.4.
 - Remote metadata objects without a local file (renamed or removed `parzellen_*.json`) are not reported or deleted by `publish --metadata`.
 - Metadata writes have no backup/rollback and send no `ChecksumSHA256` on PUT; post-write verification compares only our own `sha256` metadata and length (Story 3.3).
+
+## Deferred from: code review of 2-6-tilejson-cloudfront-invalidation-and-a-website-check (2026-11-30)
+
+- `tilejsonPlan.invalidationPaths`: more than 3000 paths in one `CreateInvalidation` are not chunked (only three families are wildcarded; realistic volume ~322).
+- `siteCheck`: redirects are followed silently; `br` vs missing `content-encoding` is not reported separately.
+- `cli.ts`: the website check is skipped whenever an earlier step threw, even if the tilejson was already published.
+- No unit tests for the new I/O paths (`publishTilejson` retry loop, `listRemoteManifests`, `invalidatePaths`, `checkSite`); `pickCheckTile` re-implements the `byTile` ordering.

@@ -13,6 +13,8 @@ export interface MetadataOptions {
     dir:string
     dryRun:boolean
     verbose?:boolean
+    // Receives '/<name>' of every file as soon as it was written, also if the run throws later (for the invalidation)
+    writtenPaths?:string[]
     // Called after the plan was shown (nothing written yet). Returning false aborts the run.
     confirm:() => Promise<boolean>
 }
@@ -98,6 +100,9 @@ export async function publishMetadata(store:Store, options:MetadataOptions):Prom
             }
             sizes[name] = bytes.length
             result.written.push(name)
+            if( options.writtenPaths ) {
+                options.writtenPaths.push('/' + name)
+            }
         })
     }
     catch( e ) {

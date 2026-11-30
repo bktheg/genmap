@@ -43,6 +43,8 @@ export interface RunResult {
     unchanged:number
     backupDir:string|null
     manifests:string[]
+    // tiles that were really written (created, replaced or deleted), sorted by tile order
+    writtenTiles:string[]
 }
 
 type Action = 'create' | 'replace' | 'unchanged' | 'delete' | 'nothing'
@@ -279,7 +281,7 @@ export async function publishRun(store:Store, plans:KreisDiff[], options:RunOpti
     }
     const result:RunResult = {
         created: 0, replaced: 0, deleted: 0, unchanged: computed.filter(p => p.action === 'unchanged').length,
-        backupDir: null, manifests: []
+        backupDir: null, manifests: [], writtenTiles: []
     }
     const written:{ tile:string, after:string|null }[] = []
 
@@ -351,6 +353,8 @@ export async function publishRun(store:Store, plans:KreisDiff[], options:RunOpti
                 consola.warn(e.message)
             }
         }
+
+        result.writtenTiles = writtenTiles.slice().sort(manifestDiff.byTile)
 
         // Phase 3: verify what was written
         consola.start('Prüfe die geschriebenen Kacheln')

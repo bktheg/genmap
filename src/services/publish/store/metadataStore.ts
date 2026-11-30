@@ -12,7 +12,11 @@ export interface RemoteMetadata {
 
 // null if the object does not exist. A 403 is NOT "missing" (S3 answers 403 for a missing key without ListBucket).
 export async function headMetadata(store:Store, fileName:string):Promise<RemoteMetadata|null> {
-    const key = objectKeys.metadataKey(fileName)
+    return headObject(store, objectKeys.metadataKey(fileName))
+}
+
+// Same for any key (the tilejson uses it as well).
+export async function headObject(store:Store, key:string):Promise<RemoteMetadata|null> {
     try {
         const response = await store.s3.send(new HeadObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
         if( !response.ETag ) {
@@ -32,7 +36,10 @@ export async function headMetadata(store:Store, fileName:string):Promise<RemoteM
 
 // etag null: the object must not exist yet (IfNoneMatch '*'), otherwise the ETag that was read (IfMatch).
 export async function writeMetadata(store:Store, fileName:string, bytes:Buffer, sha256:string, etag:string|null):Promise<WriteResult> {
-    const key = objectKeys.metadataKey(fileName)
+    return writeObject(store, objectKeys.metadataKey(fileName), bytes, sha256, etag)
+}
+
+export async function writeObject(store:Store, key:string, bytes:Buffer, sha256:string, etag:string|null):Promise<WriteResult> {
     try {
         await store.s3.send(new PutObjectCommand({
             Bucket: store.config.publicBucket,

@@ -1,5 +1,6 @@
 export const TILESET_PREFIX = 'tilesets/kataster1826/'
 export const MANIFEST_PREFIX = 'manifests/'
+export const TILEJSON_KEY = TILESET_PREFIX + 'tilejson.json'
 
 export function manifestKey(kreis:string):string {
     return MANIFEST_PREFIX + kreis + '/manifest.json'

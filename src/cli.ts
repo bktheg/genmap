@@ -22,6 +22,12 @@ import * as dryRun from '#services/publish/merge/dryRun'
 import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import * as publishRun from '#services/publish/merge/publishRun'
 import * as metadataRun from '#services/publish/merge/metadataRun'
+import * as tilejsonRun from '#services/publish/merge/tilejsonRun'
+import * as tilejsonPlan from '#services/publish/merge/tilejsonPlan'
+import * as siteCheck from '#services/publish/merge/siteCheck'
+import * as invalidation from '#services/publish/store/invalidation'
+import * as tileLayers from '#kataster/tileLayers'
+import * as tileExportHelpers from '#kataster/tileExportHelpers'
 import { hideBin } from 'yargs/helpers'
 import * as database from '#utils/database'
 import * as path from 'path'
@@ -232,47 +238,105 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                 }
                 return !!(await consola.prompt(question, { type: 'confirm', initial: false }))
             }
-            if( kreise.length > 0 ) {
-                consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
-                const results = await dryRun.dryRun(store, kreise, baseDir)
-                const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
-                for( const result of results ) {
-                    const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
-                    lines.forEach(line => consola.log(line))
-                    if( result.diff.fidPrefixChanged.length > 0 ) {
-                        consola.warn('Die fidPrefix-Werte folgender Gemeinden unterscheiden sich vom veröffentlichten Stand: ' + result.diff.fidPrefixChanged.join(', '))
+            const renderTilejson = (bounds:number[]) => tileExportHelpers.tilejsonText(tileLayers.buildTilejson(store.config.serverUrl, tileExportHelpers.roundBounds(bounds)))
+            const writtenMetadata:string[] = []
+            let tilejsonChanged = false
+            let siteTilejson:string|null = null
+            let siteTile:string|null = null
+            let runError:Error|null = null
+            let metadataResult:metadataRun.MetadataResult|null = null
+            try {
+                if( kreise.length > 0 ) {
+                    consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
+                    const results = await dryRun.dryRun(store, kreise, baseDir)
+                    const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
+                    for( const result of results ) {
+                        const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
+                        lines.forEach(line => consola.log(line))
+                        if( result.diff.fidPrefixChanged.length > 0 ) {
+                            consola.warn('Die fidPrefix-Werte folgender Gemeinden unterscheiden sich vom veröffentlichten Stand: ' + result.diff.fidPrefixChanged.join(', '))
+                        }
+                        const s = manifestDiff.summarize(result.diff)
+                        total.new += s.new
+                        total.changed += s.changed
+                        total.unchanged += s.unchanged
+                        total.removed += s.removed
                     }
-                    const s = manifestDiff.summarize(result.diff)
-                    total.new += s.new
-                    total.changed += s.changed
-                    total.unchanged += s.unchanged
-                    total.removed += s.removed
-                }
-                if( results.length > 1 ) {
-                    consola.info('Insgesamt: neu: ' + total.new + ', geändert: ' + total.changed + ', unverändert: ' + total.unchanged + ', entfernt: ' + total.removed)
-                }
-                if( dry ) {
-                    consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
-                }
-                else {
-                    const cacheSeconds = publishConfig.readTileCacheSeconds(process.env)
-                    const confirm = confirmWith('Diesen Plan jetzt in die öffentlichen Kacheln schreiben?')
-                    const run = await publishRun.publishRun(store, results, { baseDir, backupRoot: publishRun.defaultBackupRoot(), cacheSeconds, confirm })
-                    consola.success('Veröffentlicht: ' + run.created + ' Kacheln neu, ' + run.replaced + ' ersetzt, ' + run.deleted + ' gelöscht, ' + run.unchanged + ' unverändert; Manifest geschrieben für: ' + (run.manifests.length > 0 ? run.manifests.join(', ') : 'keinen Kreis (unverändert)'))
-                    if( run.backupDir ) {
-                        consola.info('Sicherung der ersetzten Kacheln: ' + run.backupDir + ' (bleibt bestehen, bis du den Ordner löschst)')
+                    if( results.length > 1 ) {
+                        consola.info('Insgesamt: neu: ' + total.new + ', geändert: ' + total.changed + ', unverändert: ' + total.unchanged + ', entfernt: ' + total.removed)
                     }
-                    consola.info('tilejson wird erst von einem späteren Schritt veröffentlicht, die Webseite verwendet die Kacheln deshalb noch nicht.' + (argv.metadata ? '' : ' Die Metadaten gehen mit --metadata.'))
+                    if( dry ) {
+                        const plan = await tilejsonRun.publishTilejson(store, { dryRun: true, local: results.map(r => r.local), renderTilejson, worldBounds: tileExporter.WORLD_BOUNDS })
+                        consola.log(tilejsonPlan.formatTilejsonPlan(plan.state))
+                        tilejsonChanged = plan.state !== 'unchanged'
+                        consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
+                    }
+                    else {
+                        const cacheSeconds = publishConfig.readTileCacheSeconds(process.env)
+                        const confirm = confirmWith('Diesen Plan jetzt in die öffentlichen Kacheln schreiben?')
+                        const run = await publishRun.publishRun(store, results, { baseDir, backupRoot: publishRun.defaultBackupRoot(), cacheSeconds, confirm })
+                        consola.success('Veröffentlicht: ' + run.created + ' Kacheln neu, ' + run.replaced + ' ersetzt, ' + run.deleted + ' gelöscht, ' + run.unchanged + ' unverändert; Manifest geschrieben für: ' + (run.manifests.length > 0 ? run.manifests.join(', ') : 'keinen Kreis (unverändert)'))
+                        if( run.backupDir ) {
+                            consola.info('Sicherung der ersetzten Kacheln: ' + run.backupDir + ' (bleibt bestehen, bis du den Ordner löschst)')
+                        }
+                        const tilejson = await tilejsonRun.publishTilejson(store, { dryRun: false, local: [], renderTilejson, worldBounds: tileExporter.WORLD_BOUNDS, onWritten: () => { tilejsonChanged = true } })
+                        consola.success(tilejsonPlan.formatTilejsonPlan(tilejson.state) + (tilejson.written ? ' (veröffentlicht)' : ''))
+                        tilejsonChanged = tilejson.written
+                        siteTilejson = tilejson.text
+                        const published:{ [tile:string]:boolean } = {}
+                        results.forEach(r => Object.keys(r.local.tiles).forEach(t => { published[t] = true }))
+                        siteTile = tilejsonPlan.pickCheckTile(run.writtenTiles.filter(t => published[t]), results.reduce((all:string[], r) => all.concat(Object.keys(r.local.tiles)), []))
+                        if( !argv.metadata ) {
+                            consola.info('Die Metadaten gehen mit --metadata.')
+                        }
+                    }
+                }
+                if( metadataDir ) {
+                    consola.start(dry ? 'Vergleiche Metadaten mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Metadaten mit dem veröffentlichten Stand')
+                    if( kreise.length > 0 && !dry && !argv.yes ) {
+                        consola.info('Ohne --yes wird für die Kacheln und für die Metadaten je einmal nachgefragt.')
+                    }
+                    metadataResult = await metadataRun.publishMetadata(store, { dir: metadataDir, dryRun: dry, verbose: !!argv.verbose, writtenPaths: writtenMetadata, confirm: confirmWith('Diese Metadaten-Dateien jetzt veröffentlichen?') })
                 }
             }
-            if( metadataDir ) {
-                consola.start(dry ? 'Vergleiche Metadaten mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Metadaten mit dem veröffentlichten Stand')
-                if( kreise.length > 0 && !dry && !argv.yes ) {
-                    consola.info('Ohne --yes wird für die Kacheln und für die Metadaten je einmal nachgefragt.')
+            catch( e ) {
+                runError = e
+            }
+
+            const paths = tilejsonPlan.invalidationPaths({ tilejsonChanged, metadataPaths: dry ? (metadataResult ? metadataResult.changedPaths : []) : writtenMetadata })
+            let invalidationError:Error|null = null
+            if( dry ) {
+                if( !runError ) {
+                    tilejsonPlan.formatInvalidationPlan(paths, true).forEach(line => consola.log(line))
                 }
-                const metadata = await metadataRun.publishMetadata(store, { dir: metadataDir, dryRun: dry, verbose: !!argv.verbose, confirm: confirmWith('Diese Metadaten-Dateien jetzt veröffentlichen?') })
-                if( metadata.changedPaths.length > 0 ) {
-                    consola.debug('Geänderte Pfade für die Auffrischung der Auslieferung: ' + metadata.changedPaths.join(', '))
+            }
+            else if( paths.length > 0 ) {
+                try {
+                    await invalidation.invalidatePaths(store, paths)
+                }
+                catch( e ) {
+                    invalidationError = new Error('Die Daten sind veröffentlicht, aber die Auffrischung der Auslieferung ist fehlgeschlagen: ' + e.message + ' Nicht aufgefrischte Pfade: ' + paths.join(', ') + '. Die Webseite zeigt sie erst nach Ablauf der Zwischenspeicherung.')
+                }
+            }
+            if( runError ) {
+                consola.error(runError.message)
+                consola.debug(runError)
+                process.exitCode = 1
+            }
+            if( invalidationError ) {
+                consola.error(invalidationError.message)
+                process.exitCode = 1
+            }
+            if( !dry && !runError && siteTilejson !== null ) {
+                const check = await siteCheck.checkSite({ serverUrl: store.config.serverUrl, expectedTilejsonText: siteTilejson, layers: tileLayers.LAYERS.map(l => l.name), tile: siteTile })
+                check.lines.forEach(line => {
+                    if( !check.ok ) { consola.error(line) }
+                    else if( check.stale && invalidationError ) { consola.warn('Die tilejson-Datei zeigt noch den alten Inhalt, weil die Auffrischung der Auslieferung fehlgeschlagen ist (siehe oben).') }
+                    else if( check.stale ) { consola.warn(line) }
+                    else { consola.success(line) }
+                })
+                if( !check.ok ) {
+                    process.exitCode = 1
                 }
             }
         }
