@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { GetObjectCommand, GetObjectCommandOutput, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
+import { GetObjectCommand, GetObjectCommandOutput, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 import * as accessCheck from '#services/publish/store/accessCheck'
 import * as objectKeys from '#services/publish/store/objectKeys'
 import type { Store } from '#services/publish/store/s3Client'
@@ -165,4 +165,45 @@ export async function verifyWritten(store:Store, tile:string, expectedSha256:str
         return key + ' hat nach dem Schreiben eine andere Prüfsumme als erwartet'
     }
     return null
+}
+
+export interface PublicTileListing {
+    // tile names "z/x/y", in code unit order of the keys (the caller sorts by tile order)
+    tiles:string[]
+    // keys below the tileset prefix that are no tiles (tilejson.json is expected and not listed)
+    unexpected:string[]
+}
+
+// Read-only: lists all tile objects below the tileset prefix.
+export async function listPublicTiles(store:Store):Promise<PublicTileListing> {
+    const tiles:string[] = []
+    const unexpected:string[] = []
+    let token:string|undefined
+    try {
+        do {
+            const response = await store.s3.send(new ListObjectsV2Command({
+                Bucket: store.config.publicBucket,
+                Prefix: objectKeys.TILESET_PREFIX,
+                ContinuationToken: token
+            }))
+            for( const entry of response.Contents || [] ) {
+                if( !entry.Key || entry.Key === objectKeys.TILEJSON_KEY ) {
+                    continue
+                }
+                const tile = objectKeys.tileNameFromKey(entry.Key)
+                if( tile === null ) {
+                    unexpected.push(entry.Key)
+                }
+                else {
+                    tiles.push(tile)
+                }
+            }
+            token = response.IsTruncated ? response.NextContinuationToken : undefined
+        } while( token )
+    }
+    catch( e ) {
+        throw new Error(accessCheck.describeReadFailure(objectKeys.TILESET_PREFIX, e))
+    }
+    unexpected.sort()
+    return { tiles, unexpected }
 }

@@ -15,3 +15,13 @@ export function tileKey(tile:string):string {
 export function metadataKey(fileName:string):string {
     return fileName
 }
+
+// Inverse of tileKey: "tilesets/kataster1826/z/x/y.pbf" -> "z/x/y", null for every other key.
+export function tileNameFromKey(key:string):string|null {
+    if( key.indexOf(TILESET_PREFIX) !== 0 ) {
+        return null
+    }
+    // canonical numbers only (no leading zeros), so that tileKey(tileNameFromKey(key)) === key
+    const match = /^((0|[1-9]\d*)\/(0|[1-9]\d*)\/(0|[1-9]\d*))\.pbf$/.exec(key.substring(TILESET_PREFIX.length))
+    return match && Number(match[2]) <= 30 ? match[1] : null
+}

@@ -11,3 +11,22 @@ describe('objectKeys', function () {
         expect(keys.metadataKey('admin.json')).to.equal('admin.json');
     });
 });
+
+describe('objectKeys.tileNameFromKey', function () {
+    it('should invert tileKey', function () {
+        ['0/0/0', '14/8530/5451'].forEach(function (t) {
+            expect(keys.tileNameFromKey(keys.tileKey(t))).to.equal(t);
+        });
+    });
+    it('should reject other keys', function () {
+        expect(keys.tileNameFromKey('tilesets/kataster1826/tilejson.json')).to.equal(null);
+        expect(keys.tileNameFromKey('tilesets/kataster1826/1/2.pbf')).to.equal(null);
+        expect(keys.tileNameFromKey('tilesets/other/1/2/3.pbf')).to.equal(null);
+        expect(keys.tileNameFromKey('tilesets/kataster1826/1/2/3.pbf.bak')).to.equal(null);
+        expect(keys.tileNameFromKey('manifests/x/manifest.json')).to.equal(null);
+    });
+    it('should reject non-canonical numbers', function () {
+        expect(keys.tileNameFromKey('tilesets/kataster1826/014/1/2.pbf')).to.equal(null);
+        expect(keys.tileNameFromKey('tilesets/kataster1826/99999/1/2.pbf')).to.equal(null);
+    });
+});

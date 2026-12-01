@@ -59,6 +59,15 @@ export function isOwned(layer:string, feature:TileFeature, filter:OwnerFilter):b
     return filter.gemeinden.has(String(props.gemeinde))
 }
 
+// The owner id of a feature as used by isOwned: "type:id" for the admin layer, the gemeinde for all others. null if the feature carries none.
+export function ownerOf(layer:string, feature:TileFeature):{ admin:boolean, id:string }|null {
+    const props = feature.properties || {}
+    if( layer === ADMIN_LAYER ) {
+        return props.type === undefined || props.type === null || props.id === undefined || props.id === null ? null : { admin: true, id: adminOwnerKey(props.type, props.id) }
+    }
+    return props.gemeinde === undefined || props.gemeinde === null ? null : { admin: false, id: String(props.gemeinde) }
+}
+
 // Canonical description of one feature: sort key and "same feature" comparison.
 export function featureSignature(layerName:string, f:TileFeature):string {
     const props = Object.keys(f.properties).sort().map(k => [k, f.properties[k]])

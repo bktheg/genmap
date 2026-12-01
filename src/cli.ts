@@ -25,6 +25,10 @@ import * as metadataRun from '#services/publish/merge/metadataRun'
 import * as tilejsonRun from '#services/publish/merge/tilejsonRun'
 import * as tilejsonPlan from '#services/publish/merge/tilejsonPlan'
 import * as siteCheck from '#services/publish/merge/siteCheck'
+import * as verifyRun from '#services/publish/merge/verifyRun'
+import * as verifyPlan from '#services/publish/merge/verifyPlan'
+import * as restoreRun from '#services/publish/merge/restoreRun'
+import * as restorePlan from '#services/publish/merge/restorePlan'
 import * as invalidation from '#services/publish/store/invalidation'
 import * as tileLayers from '#kataster/tileLayers'
 import * as tileExportHelpers from '#kataster/tileExportHelpers'
@@ -229,15 +233,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         warnAboutOverriddenVariables()
         const store = s3Client.getStore()
         try {
-            const confirmWith = (question:string) => async () => {
-                if( argv.yes ) {
-                    return true
-                }
-                if( !process.stdin.isTTY ) {
-                    throw new Error('Keine interaktive Eingabe möglich. Mit --yes wird ohne Rückfrage geschrieben. Es wurde nichts veröffentlicht.')
-                }
-                return !!(await consola.prompt(question, { type: 'confirm', initial: false }))
-            }
+            const confirmWith = (question:string) => async () => confirmWrite(question, !!argv.yes)
             const renderTilejson = (bounds:number[]) => tileExportHelpers.tilejsonText(tileLayers.buildTilejson(store.config.serverUrl, tileExportHelpers.roundBounds(bounds)))
             const writtenMetadata:string[] = []
             let tilejsonChanged = false
@@ -350,6 +346,94 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         process.exitCode = 1
     }
 })
+.command('publish-verify', 'Prüft das gesamte öffentliche Kachelset auf Konsistenz, liest nur und schreibt nichts', (yargs) => yargs, async (argv) => {
+    setLogLevel(argv.verbose)
+    try {
+        warnAboutOverriddenVariables()
+        const store = s3Client.getStore()
+        try {
+            const result = await verifyRun.verifyPublic(store)
+            result.warnings.forEach(w => consola.warn(w))
+            result.notes.forEach(n => consola.info(n))
+            const lines = verifyPlan.formatReport(result.problems, { tiles: result.tiles, kreise: result.kreise, ownersIncomplete: result.ownersIncomplete }, verifyRun.RULES)
+            if( result.problems.length === 0 ) {
+                lines.forEach(line => consola.success(line))
+            }
+            else {
+                lines.forEach(line => consola.log(line))
+                process.exitCode = 1
+            }
+        }
+        finally {
+            s3Client.destroyStore()
+        }
+    }
+    catch( e ) {
+        consola.error(e.message)
+        consola.debug(e)
+        process.exitCode = 1
+    }
+})
+.command('publish-restore <run>', 'Schreibt die gesicherten Kacheln eines Veröffentlichungslaufs (KATASTER_PATH/out_backup/<run>) zurück', (yargs) => {
+    return yargs
+        .positional('run', {
+            type: 'string',
+            describe: 'Name des Sicherungsordners, z.B. 20261129-101500'
+        })
+        .option('dry-run', {
+            type: 'boolean',
+            description: 'Zeigt nur, was zurückgeschrieben würde, schreibt nichts'
+        })
+        .option('force', {
+            type: 'boolean',
+            description: 'Überschreibt auch Kacheln, die seit dem Lauf verändert wurden'
+        })
+        .option('yes', {
+            type: 'boolean',
+            description: 'Schreibt nach der Planausgabe ohne Rückfrage'
+        })
+}, async (argv) => {
+    setLogLevel(argv.verbose)
+    try {
+        const run = String(argv.run)
+        if( !restorePlan.validRunName(run) ) {
+            throw new Error('Ungültiger Lauf "' + run + '". Erwartet wird der Name eines Ordners unter out_backup, zum Beispiel 20261129-101500.')
+        }
+        const dry = !!argv.dryRun
+        if( !dry ) {
+            assertCanConfirm(!!argv.yes, 'zurückgeschrieben')
+        }
+        const runDir = path.join(publishRun.defaultBackupRoot(), run)
+        warnAboutOverriddenVariables()
+        const store = s3Client.getStore()
+        try {
+            const cacheSeconds = publishConfig.readTileCacheSeconds(process.env)
+            const result = await restoreRun.restoreRun(store, {
+                runDir, force: !!argv.force, dryRun: dry, cacheSeconds,
+                confirm: async (plan) => confirmWrite('Diese Kacheln jetzt zurückschreiben? (' + plan.restore + ' zurückschreiben, ' + plan.delete + ' löschen)', !!argv.yes, 'zurückgeschrieben')
+            })
+            if( result.problems ) {
+                consola.error('Nicht alle Kacheln konnten zurückgeschrieben werden, siehe unten.')
+                process.exitCode = 1
+            }
+            else if( result.executed ) {
+                consola.success('Zurückschreiben beendet.')
+            }
+            // the last lines are the summary and the hint to publish again
+            if( result.executed || (!dry && result.skipped.length > 0) ) {
+                restorePlan.formatOutcome(result.info, result, cacheSeconds).forEach(line => consola.log(line))
+            }
+        }
+        finally {
+            s3Client.destroyStore()
+        }
+    }
+    catch( e ) {
+        consola.error(e.message)
+        consola.debug(e)
+        process.exitCode = 1
+    }
+})
 .option('verbose', {
     alias: 'v',
     type: 'boolean',
@@ -390,4 +474,19 @@ function warnAboutOverriddenVariables():void {
 function setup() {
     dotenv.config()
     consola.setReporters([new CustomFancyReporter()])
+}
+
+// Aborts before any write if there is no way to ask. doneWord completes "Es wurde nichts <doneWord>."
+function assertCanConfirm(yes:boolean, doneWord:string):void {
+    if( !yes && !process.stdin.isTTY ) {
+        throw new Error('Keine interaktive Eingabe möglich. Mit --yes wird ohne Rückfrage geschrieben. Es wurde nichts ' + doneWord + '.')
+    }
+}
+
+async function confirmWrite(question:string, yes:boolean, doneWord:string = 'veröffentlicht'):Promise<boolean> {
+    if( yes ) {
+        return true
+    }
+    assertCanConfirm(yes, doneWord)
+    return !!(await consola.prompt(question, { type: 'confirm', initial: false }))
 }

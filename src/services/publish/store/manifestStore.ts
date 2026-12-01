@@ -74,3 +74,76 @@ export async function listRemoteManifests(store:Store):Promise<RemoteManifest[]>
     })
     return result.filter(r => !!r)
 }
+
+
+export interface TolerantManifests {
+    manifests:RemoteManifest[]
+    // Kreise whose manifest.json does not parse: key and German reason
+    broken:{ kreis:string, message:string }[]
+}
+
+// Like listRemoteManifests, but a manifest that does not parse is returned in "broken" instead of aborting.
+// Read errors (403, network) still throw.
+export async function listRemoteManifestsTolerant(store:Store):Promise<TolerantManifests> {
+    const kreise:string[] = []
+    let token:string|undefined
+    try {
+        do {
+            const response = await store.s3.send(new ListObjectsV2Command({
+                Bucket: store.config.publicBucket,
+                Prefix: objectKeys.MANIFEST_PREFIX,
+                Delimiter: '/',
+                ContinuationToken: token
+            }))
+            for( const entry of response.CommonPrefixes || [] ) {
+                const kreis = entry.Prefix ? entry.Prefix.substring(objectKeys.MANIFEST_PREFIX.length).replace(/\/$/, '') : ''
+                if( /^[a-z0-9_-]+$/.test(kreis) ) {
+                    kreise.push(kreis)
+                }
+            }
+            token = response.IsTruncated ? response.NextContinuationToken : undefined
+        } while( token )
+    }
+    catch( e ) {
+        throw new Error(accessCheck.describeReadFailure(objectKeys.MANIFEST_PREFIX, e))
+    }
+    kreise.sort()
+    const result:TolerantManifests = { manifests: [], broken: [] }
+    const slots:({ kreis:string, manifest:ContributionManifest }|{ kreis:string, message:string })[] = new Array(kreise.length)
+    await concurrency.forEachLimit(kreise, 4, async (kreis, index) => {
+        const key = objectKeys.manifestKey(kreis)
+        let text:string|undefined
+        try {
+            const response = await store.s3.send(new GetObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
+            text = response.Body ? await response.Body.transformToString('utf-8') : undefined
+        }
+        catch( e ) {
+            if( accessCheck.isNoSuchKey(e) ) {
+                slots[index] = { kreis, message: 'Im Ordner ' + objectKeys.MANIFEST_PREFIX + kreis + '/ liegt keine manifest.json' }
+                return
+            }
+            throw new Error(accessCheck.describeReadFailure(key, e))
+        }
+        if( text === undefined ) {
+            throw new Error('Leere Antwort beim Lesen von ' + key + '.')
+        }
+        try {
+            slots[index] = { kreis, manifest: manifestDiff.parseManifest(text, key) }
+        }
+        catch( e ) {
+            slots[index] = { kreis, message: e.message }
+        }
+    })
+    slots.forEach(slot => {
+        if( !slot ) {
+            return
+        }
+        if( (slot as any).manifest ) {
+            result.manifests.push(slot as RemoteManifest)
+        }
+        else {
+            result.broken.push(slot as { kreis:string, message:string })
+        }
+    })
+    return result
+}

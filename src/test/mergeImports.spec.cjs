@@ -15,3 +15,19 @@ describe('publish/merge imports', function () {
         });
     });
 });
+
+describe('publish/merge read-only checks', function () {
+    var dir = path.join(__dirname, '..', 'services', 'publish', 'merge');
+    var files = ['verifyPlan.ts', 'verifyRun.ts', 'restorePlan.ts'];
+    it('should not use S3 write commands in the verify and plan modules', function () {
+        files.forEach(function (f) {
+            var text = fs.readFileSync(path.join(dir, f), 'utf-8');
+            expect(text, f).to.not.match(/PutObject|DeleteObject|CreateInvalidation|writePublicTile|deletePublicTile|writeManifest|invalidatePaths/);
+            expect(text, f).to.not.match(/client-s3|client-cloudfront/);
+        });
+    });
+    it('should do S3 writes in restoreRun only through the tileStore functions', function () {
+        var text = fs.readFileSync(path.join(dir, 'restoreRun.ts'), 'utf-8');
+        expect(text).to.not.match(/PutObject|DeleteObject|CreateInvalidation|client-s3|client-cloudfront|writeManifest|invalidatePaths/);
+    });
+});

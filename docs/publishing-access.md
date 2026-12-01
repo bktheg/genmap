@@ -110,6 +110,27 @@ Nach dem Veröffentlichen der Kacheln schreibt `genmap publish <kreise>` die Dat
 
 Die Datei `tilejson.json` enthält die echte `SERVER_URL` (Mapbox GL ersetzt keinen Platzhalter); `export-tiles` behält dagegen `{{SERVER_URL}}` für den lokalen Gebrauch. Alle Mitwirkenden müssen dieselbe `SERVER_URL` eintragen (es ist die öffentliche Adresse), sonst überschreiben sie die Datei gegenseitig. Ihr Inhalt (`bounds`) ergibt sich allein aus den Kreis-Übersichten `manifests/*/manifest.json`, daher ist sie für alle gleich.
 
+### Das öffentliche Kachelset prüfen und einen Lauf zurücknehmen
+
+**`genmap publish-verify`** liest alle öffentlichen Kacheln (`tilesets/kataster1826/z/x/y.pbf`) und alle Manifeste und meldet, was nicht zusammenpasst. Der Befehl schreibt nichts (kein Schreiben, kein Löschen, keine Auffrischung, keine lokale Datei) und endet mit Fehlercode 1, wenn etwas gefunden wurde. Er braucht nur Lese-Rechte und `s3:ListBucket` mit den Präfixen `tilesets/kataster1826/` und `manifests/` (beide durch die Richtlinie unten bereits erlaubt). Fremde Objekte unter `tilesets/kataster1826/` werden nur als Hinweis gemeldet und lassen den Befehl nicht fehlschlagen. Lässt sich ein Manifest nicht lesen, sind die Prüfungen auf Objekte ohne Kreis-Manifest, Ids in mehreren Manifesten und nicht aufgeführte Kacheln unvollständig, und der Befehl sagt das. Gemeldet werden Kacheln, die sich nicht dekodieren lassen, unbekannte Ebenen, doppelte `fid` in einer Kachel, Objekte, deren Gemeinde (bei der Ebene der Verwaltungseinheiten `type:id`) in keinem Manifest steht, Ids, die in zwei Manifesten stehen, Kacheln, die ein Manifest aufführt, aber nicht vorhanden sind (und umgekehrt), zu große Kacheln und ein leeres Kachelset. Jede Gruppe zeigt höchstens 20 Einträge. Ein Lesefehler (kein Zugriff, Netzwerk) bricht die Prüfung ab und wird nie als „Kachel fehlt“ gezählt.
+
+**`genmap publish-restore <lauf> [--dry-run] [--force] [--yes]`** schreibt die gesicherten Kacheln eines Laufs (Ordner `KATASTER_PATH/out_backup/<lauf>`, z. B. `20261129-163214`) zurück. Eine Kachel wird nur angefasst, wenn die öffentliche Kachel noch genau dem entspricht, was der Lauf geschrieben hat; Kacheln, die es vor dem Lauf nicht gab, werden gelöscht. Geschrieben wird immer bedingt (nur wenn niemand die Kachel inzwischen verändert hat) und anschließend geprüft. Mit `--dry-run` wird nur der Plan gezeigt. Ohne `--yes` fragt der Befehl vor dem Schreiben einmal nach.
+
+- `--force` hebt nur die Regel „seit dem Lauf unverändert“ auf. Die bedingte Schreibprüfung bleibt, und es werden nur Kacheln aus `run.json` angefasst. Solche Kacheln sind im Plan mit „überschrieben, obwohl seit dem Lauf verändert“ markiert.
+- Fehlt der Sicherungsordner, `run.json` oder eine Sicherungsdatei (oder wurde sie verändert), bricht der Befehl ab, **bevor** etwas geschrieben wird.
+- Das Löschen von Kacheln, die es vor dem Lauf nicht gab, braucht `s3:DeleteObject` auf `tilesets/kataster1826/*` (steht in der Richtlinie unten). `publish-check` prüft diese Berechtigung nicht.
+- **Die Manifeste werden nicht zurückgesetzt.** Sie enthalten danach noch die Prüfsummen des zurückgenommenen Laufs, ein einfaches `genmap publish <kreise>` meldet diese Kacheln deshalb als unverändert. Nach der Behebung der Ursache `genmap publish-prepare <kreise>` und danach `genmap publish <kreise>` erneut ausführen. Die Auslieferung kann die alten Kacheln noch bis zu `TILE_CACHE_SECONDS` aus dem Zwischenspeicher liefern, Kacheln werden nicht aufgefrischt.
+- Die Sicherung des **ersten** Laufs enthält nur neu angelegte Kacheln; sie zurückzunehmen löscht das gesamte öffentliche Kachelset. Der Plan nennt die Zahl der Löschungen deshalb vor der Nachfrage.
+
+| Meldung | Bedeutung und was zu tun ist |
+| --- | --- |
+| `Keine Probleme gefunden: N Kacheln, M Kreise geprüft.` | Das Kachelset ist in sich stimmig. |
+| `… Probleme gefunden (…)` mit Gruppen | Jede Gruppe nennt Kachel und Grund. Nichts wird automatisch repariert. Ursache klären, dann den Kreis neu vorbereiten und veröffentlichen oder einen Lauf zurücknehmen. |
+| `Unerwartetes Objekt tilesets/kataster1826/…` | Eine Datei, die keine Kachel ist (z. B. ein Testobjekt). Von Hand entfernen, wenn sie nicht gebraucht wird. |
+| `Im Bucket liegt kein Manifest …` | Es gibt nichts zu prüfen (leerer Bucket oder falsche Zugangsdaten). Der Befehl endet mit Fehlercode 1. |
+| `… wurde zwischenzeitlich verändert (bedingtes Schreiben abgelehnt), übersprungen` | Jemand hat die Kachel während des Zurückschreibens verändert. Es wird nicht erneut versucht; prüfen, wer veröffentlicht, und den Befehl danach wiederholen. |
+| `Die Sicherung ist unvollständig oder verändert, es wurde nichts zurückgeschrieben.` | Sicherungsdatei fehlt oder passt nicht mehr zu `run.json`. Den Ordner nicht ändern, Betreuer informieren. |
+
 ### Wichtig
 
 Die Datei `.env` enthält Ihr geheimes Passwort. Sie darf **niemals** verschickt, in ein Projekt hochgeladen (commit) oder weitergegeben werden. Sie ist von Git ausgeschlossen; lassen Sie es dabei. Ist die Datei doch einmal in falsche Hände geraten, sofort den Betreuer informieren: Der Schlüssel wird dann gesperrt und ein neuer ausgestellt.
