@@ -46,6 +46,18 @@ Sie bekommen sechs Werte. Sie sind nur für Sie bestimmt:
 3. Wichtig: **keine Anführungszeichen**, **keine Leerzeichen** vor oder nach dem `=` und keine Leerzeichen am Zeilenende.
 4. Speichern.
 
+### Eigene Kreise eintragen (empfohlen)
+
+Tragen Sie in der `.env` die Kreise ein, für die Sie zuständig sind, kommagetrennt:
+
+```
+OWNED_KREISE=dortmund,koeln
+```
+
+Veröffentlichen Sie (`publish-prepare` oder `publish`) einen Kreis, der nicht in dieser Liste steht, zeigt genmap eine Warnung und fragt `Trotzdem fortfahren? (j/N)`; nur eine ausdrückliche Zustimmung setzt fort. Ist `OWNED_KREISE` nicht gesetzt, meldet `publish`, dass die Eigentümerschaft nicht geprüft wurde, und fragt genauso; `publish-prepare` (arbeitet nur lokal) sagt dann nichts und fragt nicht. Ohne Terminal (z. B. in einem Skript) bricht der Befehl ab, außer mit `--yes`. `publish --dry-run` warnt nur und fragt nicht, weil nichts geschrieben wird. `publish-check` zeigt die eingetragenen Kreise an.
+
+Das ist ein Sicherheitsnetz gegen Versehen, **keine Sperre**: AWS kann nicht prüfen, wem ein Kreis gehört. Die Liste darf Kleinbuchstaben, Ziffern, `-` und `_` enthalten; ein ungültiger Eintrag ist ein Fehler.
+
 ### Prüfen, ob alles funktioniert
 
 ```
@@ -141,78 +153,23 @@ Die Datei `.env` enthält Ihr geheimes Passwort. Sie darf **niemals** verschickt
 
 ### Ein Zugang pro Person
 
-Legen Sie in AWS (IAM) für **jede Person einen eigenen Benutzer** mit Zugangsschlüssel an. Keine geteilten Schlüssel. Hängen Sie diesem Benutzer die folgende Richtlinie an.
+Legen Sie in AWS (IAM) für **jede Person einen eigenen Benutzer** mit Zugangsschlüssel an. Keine geteilten Schlüssel. Hängen Sie diesem Benutzer die Richtlinie an, die `genmap publish-policy` erzeugt.
+
+**Die Richtlinie erzeugt genmap:** `npm run genmap -- publish-policy <kreis>[,<kreis>…] > policy.json` gibt die Richtlinie für genau diese Kreise aus (ein Eintrag `manifests/<kreis>/` je Kreis). Der Befehl ruft AWS nicht auf und enthält keine Geheimnisse. Bucket und Auslieferung werden aus `AWS_PUBLIC_BUCKET` und `AWS_CLOUDFRONT_DISTRIBUTION_ID` übernommen, wenn sie gesetzt sind, sonst bleiben die Platzhalter stehen; `<ACCOUNT_ID>` ist immer zu ersetzen (die Ausgabe nennt die offenen Platzhalter).
 
 Platzhalter:
 
 - `<PUBLIC_BUCKET>`: Name des öffentlichen Speichers (= `AWS_PUBLIC_BUCKET`)
-- `<KREIS_ID>`: Kreis-Id in Kleinbuchstaben. Die beiden Einträge mit `manifests/<KREIS_ID>/` **für jeden Kreis der Person wiederholen**.
+- `<KREIS_ID>`: Kreis-Id in Kleinbuchstaben. Der Eintrag mit `manifests/<KREIS_ID>/` ist **für jeden Kreis der Person** aufzuführen (`publish-policy` macht das).
 - `<ACCOUNT_ID>`: 12-stellige AWS-Konto-Nummer
 - `<DISTRIBUTION_ID>`: Kennung der CloudFront-Auslieferung (= `AWS_CLOUDFRONT_DISTRIBUTION_ID`)
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "KachelsetLesenSchreibenLoeschen",
-      "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::<PUBLIC_BUCKET>/tilesets/kataster1826/*"
-    },
-    {
-      "Sid": "EigeneKreisUebersicht",
-      "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject"],
-      "Resource": "arn:aws:s3:::<PUBLIC_BUCKET>/manifests/<KREIS_ID>/*"
-    },
-    {
-      "Sid": "UebersichtenAllerKreiseLesen",
-      "Effect": "Allow",
-      "Action": "s3:GetObject",
-      "Resource": "arn:aws:s3:::<PUBLIC_BUCKET>/manifests/*"
-    },
-    {
-      "Sid": "MetadatenSchreiben",
-      "Effect": "Allow",
-      "Action": ["s3:GetObject", "s3:PutObject"],
-      "Resource": [
-        "arn:aws:s3:::<PUBLIC_BUCKET>/admin.json",
-        "arn:aws:s3:::<PUBLIC_BUCKET>/allparzellen.json",
-        "arn:aws:s3:::<PUBLIC_BUCKET>/eigentuemer.json",
-        "arn:aws:s3:::<PUBLIC_BUCKET>/bezeichnungen.json",
-        "arn:aws:s3:::<PUBLIC_BUCKET>/parzellen_*",
-        "arn:aws:s3:::<PUBLIC_BUCKET>/mutterrollen_*",
-        "arn:aws:s3:::<PUBLIC_BUCKET>/haeuserbuch_*"
-      ]
-    },
-    {
-      "Sid": "AuflistenNurInDenBenutztenOrdnern",
-      "Effect": "Allow",
-      "Action": "s3:ListBucket",
-      "Resource": "arn:aws:s3:::<PUBLIC_BUCKET>",
-      "Condition": {
-        "StringLike": {
-          "s3:prefix": ["tilesets/kataster1826/*", "manifests/*"]
-        }
-      }
-    },
-    {
-      "Sid": "AuslieferungAuffrischen",
-      "Effect": "Allow",
-      "Action": "cloudfront:CreateInvalidation",
-      "Resource": "arn:aws:cloudfront::<ACCOUNT_ID>:distribution/<DISTRIBUTION_ID>"
-    }
-  ]
-}
-```
 
 Hinweise:
 
 - **Gemeinsame Kacheln:** Veröffentlichen liest, überschreibt und löscht Kacheln, die mehrere Kreise gemeinsam haben. Die Richtlinie kann das nicht auf die eigenen Objekte einschränken. genmap sorgt selbst dafür, dass nur die Objekte des eigenen Kreises verändert werden.
 - **Metadaten-Dateien:** `genmap publish --metadata` lädt nur Dateien hoch, die sich geändert haben. Dafür vergleicht es vorher die Prüfsumme der lokalen Datei mit der der veröffentlichten (`HeadObject`, gehört zu `s3:GetObject`), deshalb braucht die Richtlinie neben dem Schreiben auch das Lesen dieser Dateien. Die Dateien liegen im Wurzelverzeichnis des Speichers und heißen wie in `out_metadata` (`admin.json`, `allparzellen.json`, `eigentuemer.json`, `bezeichnungen.json`, `parzellen_<gemeinde>_<flur>.json`, `mutterrollen_<gemeinde>.json`, `haeuserbuch_<gemeinde>.json`); die Muster mit `*` ersetzen rund 270 Einzeleinträge. Die globalen Dateien soll bis zu Epic 4 (Fragmente) nur eine Person veröffentlichen.
 - **`tilejson.json` und das Auflisten von `manifests/`:** Die tilejson-Datei liegt unter `tilesets/kataster1826/*` und braucht keine neue Berechtigung. `publish` listet aber `manifests/` (`s3:ListBucket` mit Präfix `manifests/`, durch die Bedingung `manifests/*` bereits erlaubt), um alle Kreis-Übersichten zu lesen und daraus die `bounds` zu berechnen. Das Auffrischen der Auslieferung braucht `cloudfront:CreateInvalidation`, das `publish-check` bereits prüft.
-- **Fehlende Metadaten-Datei und `ListBucket`:** Ohne `s3:ListBucket` antwortet der Speicher auf eine Anfrage nach einer noch nicht vorhandenen Datei mit „kein Zugriff“ (403) statt „nicht vorhanden“ (404). `publish --metadata` bricht dann ab, statt die Datei für neu zu halten. Die Bedingung der Richtlinie oben erlaubt das Auflisten nur für `tilesets/kataster1826/*` und `manifests/*`; für ein Erstveröffentlichen von Metadaten mit einem eingeschränkten Zugang ist eine weitere Berechtigung `s3:ListBucket` ohne diese Bedingung nötig. Mit dem Zugang des Betreuers ist das nicht aufgefallen; mit einem eingeschränkten Zugang wird es erst in Story 3.4 geprüft.
+- **Fehlende Metadaten-Datei und `ListBucket`:** Ohne `s3:ListBucket` antwortet der Speicher auf eine Anfrage nach einer noch nicht vorhandenen Datei mit „kein Zugriff“ (403) statt „nicht vorhanden“ (404). `publish --metadata` bricht dann ab, statt die Datei für neu zu halten. Die Bedingung der erzeugten Richtlinie erlaubt das Auflisten nur für `tilesets/kataster1826/*` und `manifests/*`; für ein Erstveröffentlichen von Metadaten mit einem eingeschränkten Zugang ist eine weitere Berechtigung `s3:ListBucket` ohne diese Bedingung nötig. Mit dem Zugang des Betreuers ist das nicht aufgefallen; mit einem eingeschränkten Zugang wird es erst in Story 3.4 geprüft.
 - **Metadaten veröffentlichen:** `genmap publish --metadata [--dry-run] [--yes]` (auch zusammen mit Kreisen: `genmap publish dortmund --metadata`, dann zuerst die Kacheln). `--dry-run` zeigt nur neu/geändert/unverändert und schreibt nichts. Nach dem Schreiben wird jede Datei noch einmal geprüft.
 - **Prüfung ohne Änderung:** `publish-check` schreibt bewusst nichts. Die Schreibrechte werden mit einer Schreibanfrage geprüft, die an einer Bedingung scheitern muss (`.publish-check` in den eigenen Ordnern), und die Berechtigung für die Auffrischung mit einer absichtlich ungültigen Anfrage.
 - **Nur teilweise verifiziert:** Gegen das echte AWS wurde bisher nur der Fall „alle Berechtigungen vorhanden“ geprüft. Dass der Speicher die Bedingung der Schreibprüfung beachtet (sonst entsteht eine leere Datei `.publish-check`), dass CloudFront erst die Berechtigung und dann den Pfad prüft, und die Meldungen bei fehlenden Berechtigungen müssen mit dem ersten eingeschränkten Zugang (Epic 3) bestätigt werden. Die Berechtigung zum Löschen (`s3:DeleteObject`) wird nicht geprüft, weil das nicht ohne Änderung geht.

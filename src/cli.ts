@@ -1,4 +1,5 @@
 //import 'module-alias/register.js'
+import '#src/quietForPolicy'
 import * as dotenv from 'dotenv'
 import { consola, LogLevels } from "consola";
 import { CustomFancyReporter } from '#src/customReporter';
@@ -17,6 +18,7 @@ import * as contribution from '#services/publish/contribution/contribution'
 import * as tileCache from '#services/preview/tileCache'
 import * as accessProbe from '#services/publish/store/accessProbe'
 import * as publishConfig from '#services/publish/store/publishConfig'
+import * as publishPolicy from '#services/publish/store/publishPolicy'
 import * as s3Client from '#services/publish/store/s3Client'
 import * as dryRun from '#services/publish/merge/dryRun'
 import * as manifestDiff from '#services/publish/merge/manifestDiff'
@@ -155,6 +157,9 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         const kreise = argv.kreis !== undefined ? publishConfig.validateKreisIds(argv.kreis as string | string[]) : []
         consola.info('Zugangsschlüssel: ' + publishConfig.maskKeyId(store.config.accessKeyId))
         consola.info('Region: ' + store.config.region)
+        const owned = publishConfig.parseOwnedKreise(process.env)
+        consola.info(owned.configured ? 'Eigene Kreise (OWNED_KREISE): ' + owned.kreise.join(', ') : 'Eigene Kreise (OWNED_KREISE): nicht gesetzt, die Eigentümerschaft wird nicht geprüft')
+        publishConfig.ownershipLines(kreise, owned).forEach(line => consola.warn(line))
 
         const report = await accessProbe.checkAccess(store, kreise)
         let failed = 0
@@ -182,14 +187,53 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         s3Client.destroyStore()
     }
 })
-.command('publish-prepare <kreise>', 'Erzeugt die Kacheln eines oder mehrerer Kreise lokal (Standard: KATASTER_PATH/out_kreise/<kreis>)', (yargs) => {
+.command('publish-policy <kreise>', 'Gibt die IAM-Richtlinie für genau diese Kreise aus (kein AWS-Aufruf, keine Geheimnisse)', (yargs) => {
     return yargs.positional('kreise', {
         type: 'string',
         describe: 'Kreis-Id(s), kommagetrennt'
     })
 }, async (argv) => {
     setLogLevel(argv.verbose)
+    try {
+        const input = {
+            validateIds: publishConfig.validateKreisIds,
+            kreise: publishConfig.validateKreisIds(argv.kreise as string),
+            bucket: process.env.AWS_PUBLIC_BUCKET,
+            distributionId: process.env.AWS_CLOUDFRONT_DISTRIBUTION_ID
+        }
+        process.stdout.write(publishPolicy.policyText(input))
+        // Hints go to stderr (consola.warn), so the JSON on stdout can be redirected into a file
+        consola.warn('Folgende Platzhalter in der Richtlinie noch ersetzen: ' + publishPolicy.usedPlaceholders(input).join(', '))
+    }
+    catch( e ) {
+        consola.error(e.message)
+        consola.debug(e)
+        process.exitCode = 1
+    }
+})
+.command('publish-prepare <kreise>', 'Erzeugt die Kacheln eines oder mehrerer Kreise lokal (Standard: KATASTER_PATH/out_kreise/<kreis>)', (yargs) => {
+    return yargs.positional('kreise', {
+        type: 'string',
+        describe: 'Kreis-Id(s), kommagetrennt'
+    })
+    .option('yes', {
+        type: 'boolean',
+        description: 'Beantwortet die Rückfrage zur Eigentümerschaft (OWNED_KREISE) mit Ja'
+    })
+}, async (argv) => {
+    setLogLevel(argv.verbose)
     const kreise = publishConfig.validateKreisIds(argv.kreise as string)
+    try {
+        if( !await checkOwnership(kreise, !!argv.yes, true, 'erzeugt', false) ) {
+            return
+        }
+    }
+    catch( e ) {
+        consola.error(e.message)
+        consola.debug(e)
+        process.exitCode = 1
+        return
+    }
     consola.start('Erzeuge Beitrag')
     const result = await contribution.prepareContributions(kreise)
     if( result.failures.length > 0 ) {
@@ -225,6 +269,9 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         const baseDir = dryRun.defaultBaseDir()
         if( argv.metadata && !process.env.KATASTER_PATH ) {
             throw new Error('Die Umgebungsvariable KATASTER_PATH ist nicht gesetzt, der Ordner out_metadata kann nicht gefunden werden.')
+        }
+        if( !await checkOwnership(kreise, !!argv.yes, !dry, 'veröffentlicht', true) ) {
+            return
         }
         if( !dry && !argv.yes && !process.stdin.isTTY ) {
             throw new Error('Keine interaktive Eingabe möglich. Mit --yes wird ohne Rückfrage geschrieben. Es wurde nichts veröffentlicht.')
@@ -483,10 +530,39 @@ function assertCanConfirm(yes:boolean, doneWord:string):void {
     }
 }
 
+// Returns true if the command may continue. mayAsk=false (dry run): warns only.
+// askIfUnset=false (publish-prepare, only local work): nothing is said or asked while OWNED_KREISE is not set.
+async function checkOwnership(kreise:string[], yes:boolean, mayAsk:boolean, doneWord:string, askIfUnset:boolean):Promise<boolean> {
+    const owned = publishConfig.parseOwnedKreise(process.env)
+    if( !owned.configured && !askIfUnset ) {
+        return true
+    }
+    const lines = publishConfig.ownershipLines(kreise, owned)
+    if( lines.length === 0 ) {
+        return true
+    }
+    lines.forEach(line => consola.warn(line))
+    if( !mayAsk || yes ) {
+        return true
+    }
+    assertCanConfirm(yes, doneWord)
+    if( await askYesNo('Trotzdem fortfahren? (j/N)') ) {
+        return true
+    }
+    consola.info('Es wurde nichts ' + doneWord + '.')
+    process.exitCode = 1
+    return false
+}
+
+// Only a strict true counts as yes (a cancelled prompt must never count as yes).
+async function askYesNo(question:string):Promise<boolean> {
+    return (await consola.prompt(question, { type: 'confirm', initial: false })) === true
+}
+
 async function confirmWrite(question:string, yes:boolean, doneWord:string = 'veröffentlicht'):Promise<boolean> {
     if( yes ) {
         return true
     }
     assertCanConfirm(yes, doneWord)
-    return !!(await consola.prompt(question, { type: 'confirm', initial: false }))
+    return await askYesNo(question)
 }

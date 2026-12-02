@@ -1,5 +1,5 @@
 # generated: 2026-11-27
-# last_updated: 2026-12-01
+# last_updated: 2026-12-02
 # project: genmap
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # - Epic order is 1 -> 2 -> 3 -> 4 (Epic 4 reuses id-clash detection and conditional writes of Epic 3); Story 4.1 may start any time
 
 generated: 2026-11-27
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 project: genmap
 project_key: NOKEY
 tracking_system: file-system
@@ -66,8 +66,8 @@ development_status:
   2-6-tilejson-cloudfront-invalidation-and-a-website-check: done
   2-7-verify-the-public-tileset-and-restore-tiles: done
   epic-2-retrospective: optional
-  epic-3: backlog
-  3-1-publishing-warns-when-a-kreis-is-not-my-own: backlog
+  epic-3: in-progress
+  3-1-publishing-warns-when-a-kreis-is-not-my-own: done
   3-2-id-clashes-between-kreise-are-detected: backlog
   3-3-shared-objects-are-written-with-conditional-writes: backlog
   3-4-two-contributors-two-databases-one-tileset: backlog

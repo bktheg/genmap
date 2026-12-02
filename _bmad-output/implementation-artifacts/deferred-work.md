@@ -77,3 +77,10 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - `siteCheck`: redirects are followed silently; `br` vs missing `content-encoding` is not reported separately.
 - `cli.ts`: the website check is skipped whenever an earlier step threw, even if the tilejson was already published.
 - No unit tests for the new I/O paths (`publishTilejson` retry loop, `listRemoteManifests`, `invalidatePaths`, `checkSite`); `pickCheckTile` re-implements the `byTile` ordering.
+
+## Deferred from: code review of story-3-1 (2026-12-02)
+
+- Prompt "Trotzdem fortfahren? (j/N)" might show consola's own Yes/No hint twice; check in a real terminal.
+- `checkOwnership`/`askYesNo` in `src/cli.ts` have no unit test (branching in the CLI file).
+- Generated IAM policy may lack permissions for `publish-verify`/`publish-restore` (e.g. `DeleteObject` on `manifests/`); identical to the documented policy, verify against a real restore.
+- Bucket/distribution id from `.env` are not validated before going into ARNs (low risk, own `.env`).

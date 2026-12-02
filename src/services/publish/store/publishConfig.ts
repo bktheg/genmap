@@ -102,3 +102,48 @@ export function validateKreisIds(value:string | string[]):string[] {
     })
     return ids.filter((id, index) => ids.indexOf(id) === index)
 }
+
+
+export interface OwnedKreise {
+    kreise:string[]
+    configured:boolean
+}
+
+// Optional setting OWNED_KREISE=dortmund,koeln. Not part of PUBLISH_VARIABLES (those are mandatory).
+// An invalid entry is a hard error, never silently ignored.
+export function parseOwnedKreise(env:Environment):OwnedKreise {
+    const value = env.OWNED_KREISE
+    if( value === undefined || value === null || value.trim() === '' ) {
+        return { kreise: [], configured: false }
+    }
+    try {
+        return { kreise: validateKreisIds(value), configured: true }
+    }
+    catch( e ) {
+        throw new Error('OWNED_KREISE in der .env-Datei ist ungültig: ' + e.message)
+    }
+}
+
+export function notOwned(requested:string[], owned:string[]):string[] {
+    return requested.filter(kreis => owned.indexOf(kreis) < 0)
+}
+
+// Lines of the German warning; empty if nothing needs to be asked.
+export function ownershipLines(requested:string[], owned:OwnedKreise):string[] {
+    if( requested.length === 0 ) {
+        return []
+    }
+    if( !owned.configured ) {
+        return [
+            'Die Eigentümerschaft wurde nicht geprüft: OWNED_KREISE ist in der .env-Datei nicht gesetzt (Kreise: ' + requested.join(', ') + ').',
+            'Tragen Sie Ihre eigenen Kreise ein, z. B. OWNED_KREISE=dortmund,bochum, dann fragt genmap nur bei fremden Kreisen nach.'
+        ]
+    }
+    const foreign = notOwned(requested, owned.kreise)
+    if( foreign.length === 0 ) {
+        return []
+    }
+    return [
+        'Nicht Ihr eigener Kreis: ' + foreign.join(', ') + '. Ihre eigenen Kreise (OWNED_KREISE): ' + owned.kreise.join(', ') + '.'
+    ]
+}
