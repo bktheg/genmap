@@ -58,6 +58,10 @@ Veröffentlichen Sie (`publish-prepare` oder `publish`) einen Kreis, der nicht i
 
 Das ist ein Sicherheitsnetz gegen Versehen, **keine Sperre**: AWS kann nicht prüfen, wem ein Kreis gehört. Die Liste darf Kleinbuchstaben, Ziffern, `-` und `_` enthalten; ein ungültiger Eintrag ist ein Fehler.
 
+### Id-Konflikte mit anderen Kreisen
+
+Gemeinde-, Bürgermeisterei- und Kreis-Ids müssen über alle Kreise hinweg eindeutig sein. `publish` (auch mit `--dry-run`) liest deshalb vor dem Schreiben die veröffentlichten Manifeste der anderen Kreise und bricht mit „Id-Konflikt“ ab, wenn eine Id oder ein fid-Präfix dort schon steht; es wurde dann nichts veröffentlicht. Wurde eine Gemeinde von einem Kreis in einen anderen verschoben, muss zuerst der alte Kreis ohne sie veröffentlicht werden (`publish-prepare` und `publish` für den alten Kreis), danach der neue; oder beide Kreise in einem Aufruf (`publish alt neu`) veröffentlichen, das ist auch der Weg, wenn Gemeinden zwischen zwei Kreisen getauscht wurden. Sonst muss die Id in einem der beiden Kreise umbenannt werden.
+
 ### Prüfen, ob alles funktioniert
 
 ```

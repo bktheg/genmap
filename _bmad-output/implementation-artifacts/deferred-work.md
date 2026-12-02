@@ -84,3 +84,9 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - `checkOwnership`/`askYesNo` in `src/cli.ts` have no unit test (branching in the CLI file).
 - Generated IAM policy may lack permissions for `publish-verify`/`publish-restore` (e.g. `DeleteObject` on `manifests/`); identical to the documented policy, verify against a real restore.
 - Bucket/distribution id from `.env` are not validated before going into ARNs (low risk, own `.env`).
+
+## Deferred from: code review of story-3-2-id-clashes-between-kreise-are-detected (2026-12-02)
+
+- Published Kreis invisible to the id-clash check when its folder has no `manifest.json`, a malformed name, or a publish stopped before the manifest; the success line shows only the number of manifests read, not the skipped folders.
+- `publish x x` (duplicate Kreis ids in the request) has no spec; check that `validateKreisIds` deduplicates.
+- `kreis:<y>` in x's adminIds is caught only if y's manifest lists its own Kreis key (always the case with `buildManifest`).

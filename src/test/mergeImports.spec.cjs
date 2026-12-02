@@ -18,7 +18,7 @@ describe('publish/merge imports', function () {
 
 describe('publish/merge read-only checks', function () {
     var dir = path.join(__dirname, '..', 'services', 'publish', 'merge');
-    var files = ['verifyPlan.ts', 'verifyRun.ts', 'restorePlan.ts'];
+    var files = ['verifyPlan.ts', 'verifyRun.ts', 'restorePlan.ts', 'clashPlan.ts', 'clashRun.ts'];
     it('should not use S3 write commands in the verify and plan modules', function () {
         files.forEach(function (f) {
             var text = fs.readFileSync(path.join(dir, f), 'utf-8');

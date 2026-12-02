@@ -20,6 +20,7 @@ import * as accessProbe from '#services/publish/store/accessProbe'
 import * as publishConfig from '#services/publish/store/publishConfig'
 import * as publishPolicy from '#services/publish/store/publishPolicy'
 import * as s3Client from '#services/publish/store/s3Client'
+import * as clashRun from '#services/publish/merge/clashRun'
 import * as dryRun from '#services/publish/merge/dryRun'
 import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import * as publishRun from '#services/publish/merge/publishRun'
@@ -292,6 +293,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                 if( kreise.length > 0 ) {
                     consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
                     const results = await dryRun.dryRun(store, kreise, baseDir)
+                    await clashRun.checkClashes(store, results.map(r => r.local))
                     const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
                     for( const result of results ) {
                         const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
