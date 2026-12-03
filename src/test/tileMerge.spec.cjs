@@ -156,6 +156,22 @@ describe('tileMerge', function () {
         expect(merge.KNOWN_LAYERS).to.deep.equal(names);
     });
 
+    describe('checkOwnedKept', function () {
+        it('should accept other features that were added or changed when the owned ones are identical', function () {
+            var ours = tile({ [AREAS]: [area(1, 'a', 0), area(5, 'b', 40)] });
+            var later = tile({ [AREAS]: [area(1, 'a', 0), area(6, 'b', 60), area(7, 'c', 80)] });
+            expect(merge.checkOwnedKept(ours, later, filter(['a'], []), '1/0/0')).to.deep.equal([]);
+        });
+
+        it('should report owned features that are missing, changed or added', function () {
+            var ours = tile({ [AREAS]: [area(1, 'a', 0)] });
+            expect(merge.checkOwnedKept(ours, tile({ [AREAS]: [area(5, 'b', 40)] }), filter(['a'], []), '1/0/0').join(' ')).to.contain('erwartet 1, gelesen 0');
+            expect(merge.checkOwnedKept(ours, tile({ [AREAS]: [area(1, 'a', 2)] }), filter(['a'], []), '1/0/0')).to.have.length(1);
+            expect(merge.checkOwnedKept(null, tile({ [AREAS]: [area(1, 'a', 0), area(5, 'b', 40)] }), filter(['a'], []), '1/0/0')).to.have.length(1);
+            expect(merge.checkOwnedKept(null, tile({ [AREAS]: [area(5, 'b', 40)] }), filter(['a'], []), '1/0/0')).to.deep.equal([]);
+        });
+    });
+
     describe('checkMerged (review patches)', function () {
         it('should reject a contribution feature of an id that the Kreis no longer claims', function () {
             var union = filter(['a', 'old'], []);

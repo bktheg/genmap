@@ -90,3 +90,9 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - Published Kreis invisible to the id-clash check when its folder has no `manifest.json`, a malformed name, or a publish stopped before the manifest; the success line shows only the number of manifests read, not the skipped folders.
 - `publish x x` (duplicate Kreis ids in the request) has no spec; check that `validateKreisIds` deduplicates.
 - `kreis:<y>` in x's adminIds is caught only if y's manifest lists its own Kreis key (always the case with `buildManifest`).
+
+## Deferred from: code review of story-3-3-shared-objects-are-written-with-conditional-writes (2026-12-03)
+
+- `.cjs` specs that load modules from `dist/` silently test stale builds when `npm test` runs without `npm run build`; `loadDist` detects only a missing file.
+- No backoff or jitter between conditional-write retries (tiles and tilejson, 3 attempts); two publishers sharing many border tiles can collide in lockstep and abort.
+- `publishMetadata` conflict path (German "nicht überschrieben" text, no retry) has no spec; only `writeMetadata`/`writeObject` headers are pinned.

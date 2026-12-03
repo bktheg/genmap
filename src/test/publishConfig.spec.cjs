@@ -171,4 +171,61 @@ describe('publishConfig', function () {
             expect(config.PUBLISH_VARIABLES.map(function (v) { return v.name; })).to.not.contain('TILE_CACHE_SECONDS');
         });
     });
+
+    describe('readS3Endpoint', function () {
+        it('should return null when missing or empty', function () {
+            expect(config.readS3Endpoint({})).to.equal(null);
+            expect(config.readS3Endpoint({ S3_ENDPOINT: '' })).to.equal(null);
+            expect(config.readS3Endpoint({ S3_ENDPOINT: '   ' })).to.equal(null);
+        });
+
+        it('should accept scheme and host with port and strip one trailing slash', function () {
+            expect(config.readS3Endpoint({ S3_ENDPOINT: 'http://localhost:9000' })).to.equal('http://localhost:9000');
+            expect(config.readS3Endpoint({ S3_ENDPOINT: ' http://localhost:9000/ ' })).to.equal('http://localhost:9000');
+            expect(config.readS3Endpoint({ S3_ENDPOINT: 'https://s3.example.org' })).to.equal('https://s3.example.org');
+        });
+
+        it('should reject a path, a missing scheme or spaces with a message naming S3_ENDPOINT', function () {
+            ['http://localhost:9000/bucket', 'localhost:9000', 'ftp://host', 'http://local host', 'http://', 'http://host//'].forEach(function (value) {
+                expect(function () { config.readS3Endpoint({ S3_ENDPOINT: value }); }, value).to.throw(/S3_ENDPOINT/);
+            });
+        });
+
+        it('should reject credentials, query, fragment and invalid ports', function () {
+            ['http://user:pass@localhost:9000', 'http://localhost:9000?x=1', 'http://localhost:9000#a', 'http://localhost:abc', 'http://localhost:99999', 'http://:9000'].forEach(function (value) {
+                expect(function () { config.readS3Endpoint({ S3_ENDPOINT: value }); }, value).to.throw(/S3_ENDPOINT/);
+            });
+        });
+
+        it('should refuse AWS hosts, also with a trailing dot or in China regions', function () {
+            ['https://s3.eu-central-1.amazonaws.com', 'https://s3.eu-central-1.amazonaws.com.', 'https://bucket.s3.cn-north-1.amazonaws.com.cn', 'https://d111.cloudfront.net', 'https://x.s3.on.aws'].forEach(function (value) {
+                expect(function () { config.readS3Endpoint({ S3_ENDPOINT: value }); }, value).to.throw(/S3_ENDPOINT darf nicht auf AWS zeigen/);
+            });
+            expect(config.isAwsHost('localhost')).to.equal(false);
+            expect(config.isAwsHost('notamazonaws.com')).to.equal(false);
+        });
+
+        it('should not be a mandatory variable and be null in readPublishConfig without it', function () {
+            expect(config.PUBLISH_VARIABLES.map(function (v) { return v.name; })).to.not.contain('S3_ENDPOINT');
+            expect(config.readPublishConfig(fullEnv()).s3Endpoint).to.equal(null);
+            var env = fullEnv();
+            env.S3_ENDPOINT = 'http://localhost:9000/';
+            expect(config.readPublishConfig(env).s3Endpoint).to.equal('http://localhost:9000');
+            env.S3_ENDPOINT = 'http://localhost:9000/x';
+            expect(function () { config.readPublishConfig(env); }).to.throw(/S3_ENDPOINT/);
+        });
+    });
+
+    describe('s3EndpointOptions', function () {
+        it('should keep exactly the AWS endpoint without path style when S3_ENDPOINT is not set', function () {
+            var c = config.readPublishConfig(fullEnv());
+            expect(config.s3EndpointOptions(c)).to.deep.equal({ endpoint: 'https://s3.eu-central-1.amazonaws.com' });
+        });
+
+        it('should use the test endpoint with path style when set', function () {
+            var env = fullEnv();
+            env.S3_ENDPOINT = 'http://localhost:9000';
+            expect(config.s3EndpointOptions(config.readPublishConfig(env))).to.deep.equal({ endpoint: 'http://localhost:9000', forcePathStyle: true });
+        });
+    });
 });

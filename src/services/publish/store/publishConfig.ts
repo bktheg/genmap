@@ -14,6 +14,8 @@ export interface PublishConfig {
     publicBucket:string
     distributionId:string
     serverUrl:string
+    // optional S3-compatible test endpoint (S3_ENDPOINT), null for the real AWS store
+    s3Endpoint:string|null
 }
 
 type Environment = { [key:string]:string|undefined }
@@ -52,8 +54,46 @@ export function readPublishConfig(env:Environment):PublishConfig {
         region,
         publicBucket: bucket,
         distributionId: env.AWS_CLOUDFRONT_DISTRIBUTION_ID.trim(),
-        serverUrl
+        serverUrl,
+        s3Endpoint: readS3Endpoint(env)
     }
+}
+
+// Optional test setting, not part of PUBLISH_VARIABLES. Never named AWS_ENDPOINT_URL*: the SDK would pick that up by itself.
+export function readS3Endpoint(env:Environment):string|null {
+    const value = env.S3_ENDPOINT
+    if( value === undefined || value === null || value.trim() === '' ) {
+        return null
+    }
+    const text = value.trim().replace(/\/$/, '')
+    let url:URL|null = null
+    try {
+        url = new URL(text)
+    }
+    catch( e ) {
+        url = null
+    }
+    if( !/^https?:\/\/[^\/\s?#@]+$/.test(text) || url === null || url.hostname === '' ) {
+        throw new Error('S3_ENDPOINT in der .env-Datei muss aus http:// oder https:// und einer Adresse (mit Port) ohne Pfad bestehen, z. B. http://localhost:9000, gefunden: "' + value.trim() + '"')
+    }
+    if( isAwsHost(url.hostname) ) {
+        throw new Error('S3_ENDPOINT darf nicht auf AWS zeigen (' + url.hostname + '): die Einstellung ist nur für einen Test-Speicher gedacht, für den echten Speicher leer lassen.')
+    }
+    return text
+}
+
+// Hosts of AWS S3 and CloudFront (also with a trailing dot and in the China regions).
+export function isAwsHost(hostname:string):boolean {
+    const host = hostname.toLowerCase().replace(/\.$/, '')
+    return /(^|\.)(amazonaws\.com|amazonaws\.com\.cn|cloudfront\.net|on\.aws)$/.test(host)
+}
+
+// The endpoint part of the S3 client options: without S3_ENDPOINT exactly the AWS endpoint of the region (no path style).
+export function s3EndpointOptions(config:PublishConfig):{ endpoint:string, forcePathStyle?:boolean } {
+    if( config.s3Endpoint ) {
+        return { endpoint: config.s3Endpoint, forcePathStyle: true }
+    }
+    return { endpoint: 'https://s3.' + config.region + '.amazonaws.com' }
 }
 
 export const DEFAULT_TILE_CACHE_SECONDS = 3600

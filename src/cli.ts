@@ -372,7 +372,10 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                 consola.error(invalidationError.message)
                 process.exitCode = 1
             }
-            if( !dry && !runError && siteTilejson !== null ) {
+            if( !dry && !runError && siteTilejson !== null && store.config.s3Endpoint ) {
+                consola.info('S3_ENDPOINT ist gesetzt: die Webseite wird nicht geprüft (sie liest nicht aus dem Test-Speicher).')
+            }
+            else if( !dry && !runError && siteTilejson !== null ) {
                 const check = await siteCheck.checkSite({ serverUrl: store.config.serverUrl, expectedTilejsonText: siteTilejson, layers: tileLayers.LAYERS.map(l => l.name), tile: siteTile })
                 check.lines.forEach(line => {
                     if( !check.ok ) { consola.error(line) }

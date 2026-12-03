@@ -18,6 +18,11 @@ export async function invalidatePaths(store:Store, paths:string[]):Promise<strin
         return null
     }
     paths.forEach(checkPath)
+    if( store.config.s3Endpoint ) {
+        // a test store is not behind the real CloudFront distribution: never invalidate production from a test run
+        consola.info('S3_ENDPOINT ist gesetzt: die Auslieferung (CloudFront) wird nicht aufgefrischt (' + paths.length + (paths.length === 1 ? ' Pfad' : ' Pfade') + ').')
+        return null
+    }
     try {
         const response = await store.cloudFront.send(new CreateInvalidationCommand({
             DistributionId: store.config.distributionId,

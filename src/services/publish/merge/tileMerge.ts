@@ -139,6 +139,23 @@ export function checkRoundTrip(expected:DecodedTile, actual:DecodedTile, label:s
     return problems
 }
 
+// After a write: the features owned by the filter must be exactly the expected ones; other features may differ
+// (someone else may have merged their Kreis into the tile after our write). Returns German problem texts.
+export function checkOwnedKept(expected:DecodedTile|null, actual:DecodedTile|null, filter:OwnerFilter, label:string):string[] {
+    const problems:string[] = []
+    const expectedTile = expected || {}
+    const actualTile = actual || {}
+    const names = Object.keys(expectedTile).concat(Object.keys(actualTile)).filter((n, i, all) => all.indexOf(n) === i)
+    names.forEach(name => {
+        const want = expectedTile[name] ? sortedSignatures(name, expectedTile[name].features.filter(f => isOwned(name, f, filter))) : []
+        const got = actualTile[name] ? sortedSignatures(name, actualTile[name].features.filter(f => isOwned(name, f, filter))) : []
+        if( !sameList(want, got) ) {
+            problems.push('Kachel ' + label + ': Ebene ' + name + ': die Objekte der veröffentlichten Kreise stimmen nach dem Schreiben nicht (erwartet ' + want.length + ', gelesen ' + got.length + ')')
+        }
+    })
+    return problems
+}
+
 function listed(items:string[]):string {
     return items.slice(0, MAX_LISTED).join(', ') + (items.length > MAX_LISTED ? ' und ' + (items.length - MAX_LISTED) + ' weitere' : '')
 }

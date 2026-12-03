@@ -96,7 +96,7 @@ export async function publishMetadata(store:Store, options:MetadataOptions):Prom
             }
             const outcome = await metadataStore.writeMetadata(store, name, bytes, hashes[name], etags[name])
             if( outcome === 'conflict' ) {
-                throw new Error('Jemand anderes hat ' + name + ' gerade geändert. Bitte den Befehl erneut ausführen.')
+                throw new Error('Jemand anderes hat ' + name + ' gerade geändert. Die Datei wurde nicht überschrieben. Bitte später "genmap metadata" und den Befehl erneut ausführen oder klären, wer die Datei veröffentlicht hat.')
             }
             sizes[name] = bytes.length
             result.written.push(name)

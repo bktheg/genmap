@@ -129,6 +129,18 @@ describe('tilejsonPlan', function () {
         });
     });
 
+    describe('boundsContain', function () {
+        it('should accept equal and larger bounds and reject smaller or unreadable ones', function () {
+            var ours = JSON.stringify({ bounds: [7, 51, 7.5, 51.5] });
+            expect(plan.boundsContain(ours, ours)).to.equal(true);
+            expect(plan.boundsContain(JSON.stringify({ bounds: [6.5, 50.5, 7.5, 51.5] }), ours)).to.equal(true);
+            expect(plan.boundsContain(JSON.stringify({ bounds: [7.1, 51, 7.5, 51.5] }), ours)).to.equal(false);
+            expect(plan.boundsContain(JSON.stringify({ bounds: [7, 51, 7.4, 51.5] }), ours)).to.equal(false);
+            expect(plan.boundsContain('kein json', ours)).to.equal(false);
+            expect(plan.boundsContain(JSON.stringify({ bounds: [7, 51] }), ours)).to.equal(false);
+        });
+    });
+
     describe('consistency with the rest', function () {
         it('should keep TILEJSON_PATH equal to the key', function () {
             expect(plan.TILEJSON_PATH).to.equal('/' + keys.TILEJSON_KEY);

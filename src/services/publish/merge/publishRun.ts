@@ -14,7 +14,7 @@ import type { Store } from '#services/publish/store/s3Client'
 
 export const BACKUP_FOLDER = 'out_backup'
 export const RUN_FILE = 'run.json'
-const MAX_ATTEMPTS = 5
+const MAX_ATTEMPTS = 3
 const CONCURRENCY = 8
 const PROGRESS_EVERY = 500
 const MAX_LISTED = 20
@@ -209,6 +209,50 @@ async function computeTile(store:Store, tile:string, kreise:KreisDiff[], baseDir
     return plan
 }
 
+// The union of the owner filters of the Kreise that touch one tile (previous and current Gemeinden).
+function ownerFilterOf(kreise:KreisDiff[]):tileMerge.OwnerFilter {
+    const filter:tileMerge.OwnerFilter = { gemeinden: new Set<string>(), adminIds: new Set<string>() }
+    kreise.forEach(k => {
+        const own = tileMerge.buildOwnerFilter(k.local, k.remote)
+        own.gemeinden.forEach(id => filter.gemeinden.add(id))
+        own.adminIds.forEach(id => filter.adminIds.add(id))
+    })
+    return filter
+}
+
+// Reads a written tile again. Another content than ours is fine if someone else merged their Kreis into it after our
+// write (concurrent publication, AD-10): the features of our Kreise must still be exactly the ones we wrote.
+async function verifyTile(store:Store, written:{ tile:string, after:string|null, bytes:Buffer|null }, filter:tileMerge.OwnerFilter):Promise<string|null> {
+    const key = objectKeys.tileKey(written.tile)
+    let current:tileStore.PublicTile|null
+    try {
+        current = await tileStore.readPublicTile(store, written.tile)
+    }
+    catch( e ) {
+        return e.message
+    }
+    if( current === null ) {
+        return written.after === null ? null : key + ' fehlt nach dem Schreiben'
+    }
+    if( written.after !== null && current.sha256 === written.after ) {
+        return null
+    }
+    let stored:tileCodec.DecodedTile
+    try {
+        stored = tileCodec.decodeTile(tileCodec.gunzipTile(current.bytes))
+    }
+    catch( e ) {
+        return key + ' ist nach dem Schreiben nicht lesbar (' + (e.code || e.message) + ')'
+    }
+    const ours = written.bytes ? tileCodec.decodeTile(tileCodec.gunzipTile(written.bytes)) : null
+    const problems = tileMerge.checkOwnedKept(ours, stored, filter, written.tile)
+    if( problems.length > 0 ) {
+        return problems.join('; ')
+    }
+    consola.info('Die Kachel ' + written.tile + ' wurde nach dem Schreiben von jemand anderem erneut verschmolzen; die Objekte der veröffentlichten Kreise sind unverändert.')
+    return null
+}
+
 function progress(label:string, done:number, total:number):void {
     if( total >= PROGRESS_EVERY && (done % PROGRESS_EVERY === 0) && done < total ) {
         consola.info(label + ': ' + done + ' von ' + total)
@@ -283,7 +327,7 @@ export async function publishRun(store:Store, plans:KreisDiff[], options:RunOpti
         created: 0, replaced: 0, deleted: 0, unchanged: computed.filter(p => p.action === 'unchanged').length,
         backupDir: null, manifests: [], writtenTiles: []
     }
-    const written:{ tile:string, after:string|null }[] = []
+    const written:{ tile:string, after:string|null, bytes:Buffer|null }[] = []
 
     // Phase 2: backups, run.json, conditional writes.
     if( writes.length > 0 ) {
@@ -321,7 +365,7 @@ export async function publishRun(store:Store, plans:KreisDiff[], options:RunOpti
                     else { result.deleted++ }
                     info.tiles[plan.tile] = { before: plan.publicSha, after: plan.sha }
                     writtenTiles.push(plan.tile)
-                    written.push({ tile: plan.tile, after: plan.sha })
+                    written.push({ tile: plan.tile, after: plan.sha, bytes: plan.bytes })
                     written2++
                     progress('Kacheln geschrieben', written2, writes.length)
                     return
@@ -361,7 +405,7 @@ export async function publishRun(store:Store, plans:KreisDiff[], options:RunOpti
         const discrepancies:string[] = []
         let checked = 0
         await concurrency.forEachLimit(written, CONCURRENCY, async (w) => {
-            const problem = await tileStore.verifyWritten(store, w.tile, w.after)
+            const problem = await verifyTile(store, w, ownerFilterOf(involvedByTile[w.tile]))
             if( problem ) {
                 discrepancies.push(problem)
             }

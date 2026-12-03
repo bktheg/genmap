@@ -1,4 +1,4 @@
-import { HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
 import * as accessCheck from '#services/publish/store/accessCheck'
 import * as objectKeys from '#services/publish/store/objectKeys'
 import type { Store } from '#services/publish/store/s3Client'
@@ -25,6 +25,23 @@ export async function headObject(store:Store, key:string):Promise<RemoteMetadata
         const metadata = response.Metadata || {}
         const sha256 = Object.prototype.hasOwnProperty.call(metadata, 'sha256') && metadata['sha256'] ? String(metadata['sha256']).toLowerCase() : null
         return { etag: response.ETag, sha256, contentLength: response.ContentLength }
+    }
+    catch( e ) {
+        if( accessCheck.isNoSuchKey(e) ) {
+            return null
+        }
+        throw new Error(e && e.message && e.message.indexOf(key) >= 0 ? e.message : accessCheck.describeReadFailure(key, e))
+    }
+}
+
+// The stored bytes of any key, null if it does not exist.
+export async function readObject(store:Store, key:string):Promise<Buffer|null> {
+    try {
+        const response = await store.s3.send(new GetObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
+        if( !response.Body ) {
+            throw new Error('Leere Antwort beim Lesen von ' + key + '.')
+        }
+        return Buffer.from(await response.Body.transformToByteArray())
     }
     catch( e ) {
         if( accessCheck.isNoSuchKey(e) ) {

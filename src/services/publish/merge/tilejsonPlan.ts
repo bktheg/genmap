@@ -30,6 +30,26 @@ export function parseBbox(value:unknown, key:string):number[] {
     return [west, south, east, north]
 }
 
+// true if the bounds in the tilejson text outerText contain those in innerText (both rendered by the same code).
+// After our write someone else may have written a tilejson computed from more manifests: that is fine.
+export function boundsContain(outerText:string, innerText:string):boolean {
+    const boundsOf = (text:string):number[]|null => {
+        try {
+            const bounds = JSON.parse(text).bounds
+            return Array.isArray(bounds) && bounds.length === 4 && bounds.every(isFiniteNumber) ? bounds : null
+        }
+        catch( e ) {
+            return null
+        }
+    }
+    const outer = boundsOf(outerText)
+    const inner = boundsOf(innerText)
+    if( outer === null || inner === null ) {
+        return false
+    }
+    return outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3]
+}
+
 export function unionBounds(boxes:number[][], fallback:number[]):number[] {
     if( boxes.length === 0 ) {
         return fallback.slice()
