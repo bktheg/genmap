@@ -8,6 +8,7 @@ import * as fs from 'fs'
 import * as mutterrolleNameListReader from '#kataster/mutterrolleNameListReader'
 import * as unitConversion from '#kataster/unitConversion'
 import { MutterrolleTaxeKulturart } from '#kataster/mutterrolleNameListReader';
+import * as taxenSelection from '#kataster/taxenSelection';
 import { NumberRangeMatcher } from '#kataster/numberRangeMatcher';
 import { lookupTaxierung } from '#kataster/kulturartenReader';
 import * as duplicateAreas from '#kataster/duplicateAreas'
@@ -211,19 +212,31 @@ function validateSizeAgainstReinertrag(gemeinde:gemeindeType.GemeindeId):Validat
     const result = new ValidationResult();
 
     const taxen = mutterrolleNameListReader.readTaxen(gemeinde);
+    const usedFlurbuchKulturartEntries = new Set<mutterrolleNameListReader.MutterrolleTaxeEntry>();
     if( !taxen ) {
         if( gemeinde.getFlure().some(f => f.isPlanned()) ) {
             result.logMessage(gemeinde, null, null, 'Keine Taxen für Flächen hinterlegt')
         }
     }
 
+    const checkedFluren:number[] = [];
     for( const flur of gemeinde.getFlure() ) {
         if( !flurbuchReader.hasFlurbuch(gemeinde, flur.getId()) ) {
             continue;
         }
+        checkedFluren.push(flur.getId());
         
         const entries = flurbuchReader.loadAllEntries(gemeinde, flur.getId());
         for( const parzelle of entries.parzellen.values() ) {
+            if( taxen ) {
+                for( const row of [parzelle, ...parzelle.subrows] ) {
+                    const specific = taxen.findFlurbuchKulturartEntry(row.typPlain, flur.getId());
+                    if( specific ) {
+                        usedFlurbuchKulturartEntries.add(specific);
+                    }
+                }
+            }
+
             const checkSubrows = parzelle.subrows.length && parzelle.subrows.every(r => r.reinertrag != null)
             for( const subrow of checkSubrows ? parzelle.subrows : [parzelle] ) {
                 if( !subrow.klasse ) {
@@ -236,27 +249,29 @@ function validateSizeAgainstReinertrag(gemeinde:gemeindeType.GemeindeId):Validat
                 }
 
                 const expectedTaxPerMorgen = subrow.reinertrag.div(subrow.areaTaxable.add(subrow.areaNonTaxable).getTotalMorgen()).toString()
-                let taxenKulturart:MutterrolleTaxeKulturart|null
+                let selection:taxenSelection.TaxenSelection<mutterrolleNameListReader.MutterrolleTaxeEntry>
                 try {
-                    taxenKulturart = kulturartToTaxenKulturart(subrow.typPlain, gemeinde);
+                    selection = taxen.selectEntry(subrow.typPlain, flur.getId(), () => kulturartToTaxenKulturart(subrow.typPlain, gemeinde));
                 }
                 catch( e ) {
                     result.logMessage(gemeinde, flur.getId(), parzelle.nr, `Keine Taxen-Kulturart für Kulturart ${subrow.typPlain} gefunden. Aktueller Wert entspricht Satz ${expectedTaxPerMorgen}`)
                     continue
                 }
 
-                if( taxenKulturart == null || klasse == null ) {
+                if( selection.skip || klasse == null ) {
                     continue
                 }
 
+                const taxenEntry = selection.entry
+                const taxeFor = (k:number):unitConversion.Money => taxenEntry ? taxenEntry.getTaxe(k) : new unitConversion.Money(0,0,0)
                 const estimatedReinertrag = [...klasse.entries()]
-                    .map(e => taxen.getTaxe(taxenKulturart, flur.getId(), e[0]).mul(e[1].getTotalMorgen()))
+                    .map(e => taxeFor(e[0]).mul(e[1].getTotalMorgen()))
                     .reduce((a,b) => a.add(b));
 
                 const delta = Math.abs(estimatedReinertrag.getTotalPfennig()-subrow.reinertrag.getTotalPfennig())
                 if( delta > 9 ) {
                     const individualValues = [...klasse.entries()]
-                        .map(e => "Klasse "+e[0]+": "+e[1].toString()+" = "+taxen.getTaxe(taxenKulturart, flur.getId(), e[0]).mul(e[1].getTotalMorgen()))
+                        .map(e => "Klasse "+e[0]+": "+e[1].toString()+" = "+taxeFor(e[0]).mul(e[1].getTotalMorgen()))
                         .join(', ')
                     result.logMessage(
                         gemeinde, 
@@ -268,6 +283,12 @@ function validateSizeAgainstReinertrag(gemeinde:gemeindeType.GemeindeId):Validat
                     );
                 }
             }
+        }
+    }
+
+    if( taxen ) {
+        for( const entry of taxen.findUnusedFlurbuchKulturartEntries(usedFlurbuchKulturartEntries, checkedFluren) ) {
+            result.logMessage(gemeinde, null, null, `Taxen-Zeile für Flurbuch-Kulturart '${entry.flurbuchKulturart}'${entry.flurenRaw ? ` (Fluren ${entry.flurenRaw})` : ''} wurde keiner Parzelle zugeordnet. Tippfehler in einer Taxen-Kulturart?`)
         }
     }
 

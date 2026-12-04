@@ -4,6 +4,7 @@ import XLSX from 'xlsx'
 import * as XslxUtils from '#utils/xslxUtils'
 import { NumberRangeMatcher } from '#kataster/numberRangeMatcher'
 import { consola } from 'consola'
+import * as taxenSelection from '#kataster/taxenSelection'
 const katasterPath = process.env.KATASTER_PATH
 
 export enum MutterrolleTaxeKulturart {
@@ -21,17 +22,32 @@ export enum MutterrolleTaxeKulturart {
     Oede
 }
 
-class MutterrolleTaxeEntry {
-    constructor(public kulturart:MutterrolleTaxeKulturart, public fluren:NumberRangeMatcher|null, public taxen:unitConversion.Money[]) {}
+export class MutterrolleTaxeEntry {
+    constructor(
+        public kulturart:MutterrolleTaxeKulturart|null,
+        public flurbuchKulturart:string|null,
+        public fluren:NumberRangeMatcher|null,
+        public flurenRaw:string,
+        public taxen:unitConversion.Money[]) {}
+
+    getTaxe(klasse:number):unitConversion.Money {
+        return this.taxen[klasse-1] ?? new unitConversion.Money(0,0,0);
+    }
 }
 
 export class MutterrolleTaxen {
     constructor(public gemeinde:gemeindeType.GemeindeId, public taxen:MutterrolleTaxeEntry[]) {}
 
-    getTaxe(kulturart:MutterrolleTaxeKulturart, flur:number, klasse:number):unitConversion.Money {
-        const entry = this.taxen.find(e => e.kulturart == kulturart && (!e.fluren || e.fluren.matches(`${flur}`)));
-        const taxe = entry ? entry.taxen[klasse-1] : null
-        return taxe ?? new unitConversion.Money(0,0,0);
+    findFlurbuchKulturartEntry(flurbuchKulturart:string, flur:number):MutterrolleTaxeEntry|null {
+        return taxenSelection.findSpecificEntry(this.taxen, flurbuchKulturart, flur);
+    }
+
+    selectEntry(flurbuchKulturart:string, flur:number, resolveMapped:() => MutterrolleTaxeKulturart|null):taxenSelection.TaxenSelection<MutterrolleTaxeEntry> {
+        return taxenSelection.selectEntry(this.taxen, flurbuchKulturart, flur, resolveMapped);
+    }
+
+    findUnusedFlurbuchKulturartEntries(used:Set<MutterrolleTaxeEntry>, checkedFluren:number[]):MutterrolleTaxeEntry[] {
+        return taxenSelection.findUnusedSpecificEntries(this.taxen, used, checkedFluren);
     }
 }
 
@@ -256,15 +272,18 @@ function readTaxenFromExcel(result:Map<gemeindeType.GemeindeId,MutterrolleTaxen>
         const klasse3 = sheet.readString('3. Klasse',i);
         const klasse4 = sheet.readString('4. Klasse',i);
         const klasse5 = sheet.readString('5. Klasse',i);
-        if( kulturart == '' ) {
+        if( (kulturart ?? '').trim() == '' ) {
             if( skipped++ > 5 ) {
                 break;
             }
             continue;
         }
 
-        taxen.push(new MutterrolleTaxeEntry(mapKulturartTaxe(kulturart), 
+        const taxenKulturart = mapKulturartTaxe(kulturart);
+        taxen.push(new MutterrolleTaxeEntry(taxenKulturart,
+            taxenKulturart == null ? kulturart.trim() : null,
             fluren ? new NumberRangeMatcher(fluren) : null,
+            fluren ?? '',
             [
                 unitConversion.parseMoney(klasse1),
                 unitConversion.parseMoney(klasse2),
@@ -277,8 +296,8 @@ function readTaxenFromExcel(result:Map<gemeindeType.GemeindeId,MutterrolleTaxen>
     result.set(gemeinde, new MutterrolleTaxen(gemeinde, taxen));
 }
 
-function mapKulturartTaxe(kulturart:string):MutterrolleTaxeKulturart {
-    switch(kulturart.toLowerCase()) {
+function mapKulturartTaxe(kulturart:string):MutterrolleTaxeKulturart|null {
+    switch(kulturart.trim().toLowerCase()) {
     case 'ackerland':
     case 'acker':
     case 'äcker':
@@ -328,5 +347,5 @@ function mapKulturartTaxe(kulturart:string):MutterrolleTaxeKulturart {
     case 'lachen, oeden, etc.':
         return MutterrolleTaxeKulturart.Oede;
     }
-    throw new Error('Unbekannter Kulturart Taxen-Typ '+kulturart);
-}
+    return null;
+}
