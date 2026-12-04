@@ -96,3 +96,9 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - `.cjs` specs that load modules from `dist/` silently test stale builds when `npm test` runs without `npm run build`; `loadDist` detects only a missing file.
 - No backoff or jitter between conditional-write retries (tiles and tilejson, 3 attempts); two publishers sharing many border tiles can collide in lockstep and abort.
 - `publishMetadata` conflict path (German "nicht überschrieben" text, no retry) has no spec; only `writeMetadata`/`writeObject` headers are pinned.
+
+## From spec-taxen-flurbuch-kulturart-restriction (2026-12-04)
+
+- Reinertrag validation: if a Kulturart maps to a Taxen-Kulturart but there is no Taxen row for it (or its Fluren exclude the Flur), the estimate silently becomes 0, giving a misleading "Reinertrag passt nicht" instead of "keine Taxen-Zeile" (`mapValidator.ts`, pre-existing).
+- `MutterrolleTaxeEntry.getTaxe`: a Klasse outside 1–5 or an empty class cell silently counts as 0 (pre-existing).
+- `unitConversion.parseMoney`: partial values such as "5" or "5.10" can give NaN fields, which then pass the delta check silently (pre-existing).

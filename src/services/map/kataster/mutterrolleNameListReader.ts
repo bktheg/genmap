@@ -279,19 +279,17 @@ function readTaxenFromExcel(result:Map<gemeindeType.GemeindeId,MutterrolleTaxen>
             continue;
         }
 
-        const taxenKulturart = mapKulturartTaxe(kulturart);
-        taxen.push(new MutterrolleTaxeEntry(taxenKulturart,
-            taxenKulturart == null ? kulturart.trim() : null,
-            fluren ? new NumberRangeMatcher(fluren) : null,
-            fluren ?? '',
-            [
-                unitConversion.parseMoney(klasse1),
-                unitConversion.parseMoney(klasse2),
-                unitConversion.parseMoney(klasse3),
-                unitConversion.parseMoney(klasse4),
-                unitConversion.parseMoney(klasse5)
-            ])
-        )
+        const flurenMatcher = fluren ? new NumberRangeMatcher(fluren) : null;
+        const klassenTaxen = [
+            unitConversion.parseMoney(klasse1),
+            unitConversion.parseMoney(klasse2),
+            unitConversion.parseMoney(klasse3),
+            unitConversion.parseMoney(klasse4),
+            unitConversion.parseMoney(klasse5)
+        ];
+        for( const parsed of taxenSelection.parseTaxenKulturarten(kulturart, mapKulturartTaxe) ) {
+            taxen.push(new MutterrolleTaxeEntry(parsed.kulturart, parsed.flurbuchKulturart, flurenMatcher, fluren ?? '', klassenTaxen));
+        }
     }
     result.set(gemeinde, new MutterrolleTaxen(gemeinde, taxen));
 }

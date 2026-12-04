@@ -9,6 +9,30 @@ export interface TaxenSelection<E> {
     skip:boolean;
 }
 
+export interface ParsedTaxenKulturart<K> {
+    kulturart:K|null;
+    flurbuchKulturart:string|null;
+}
+
+// The whole cell is tried first, since some Taxen-Kulturart aliases contain commas themselves.
+export function parseTaxenKulturarten<K>(raw:string|null|undefined, mapTaxenKulturart:(value:string) => K|null):ParsedTaxenKulturart<K>[] {
+    const trimmed = (raw ?? '').trim();
+    if( !trimmed ) {
+        return [];
+    }
+    const whole = mapTaxenKulturart(trimmed);
+    if( whole != null ) {
+        return [{ kulturart: whole, flurbuchKulturart: null }];
+    }
+    return trimmed.split(',')
+        .map(p => p.trim())
+        .filter(p => p.length > 0)
+        .map(p => {
+            const kulturart = mapTaxenKulturart(p);
+            return kulturart != null ? { kulturart, flurbuchKulturart: null } : { kulturart: null, flurbuchKulturart: p };
+        });
+}
+
 export function normalizeFlurbuchKulturart(kulturart:string|null|undefined):string {
     return (kulturart ?? '').trim().toLowerCase();
 }

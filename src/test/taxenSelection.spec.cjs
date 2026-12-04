@@ -88,3 +88,31 @@ describe('taxenSelection', function () {
         });
     });
 });
+
+describe('taxenSelection.parseTaxenKulturarten', function () {
+    var t = require('../services/map/kataster/taxenSelection');
+    var known = { 'weide': 2, 'wiese': 1, 'lachen, oeden, etc.': 11 };
+    function map(v) { var k = known[v.trim().toLowerCase()]; return k === undefined ? null : k; }
+
+    it('keeps a single known Taxen-Kulturart', function () {
+        expect(t.parseTaxenKulturarten(' Weide ', map)).to.deep.equal([{ kulturart: 2, flurbuchKulturart: null }]);
+    });
+    it('keeps a single unknown value as Flurbuch Kulturart', function () {
+        expect(t.parseTaxenKulturarten('Lippe=Weide', map)).to.deep.equal([{ kulturart: null, flurbuchKulturart: 'Lippe=Weide' }]);
+    });
+    it('does not split a known alias that contains a comma', function () {
+        expect(t.parseTaxenKulturarten('Lachen, Oeden, etc.', map)).to.deep.equal([{ kulturart: 11, flurbuchKulturart: null }]);
+    });
+    it('splits comma separated values and interprets each one', function () {
+        expect(t.parseTaxenKulturarten('Lippe=Weide, Bruchweide,Wiese', map)).to.deep.equal([
+            { kulturart: null, flurbuchKulturart: 'Lippe=Weide' },
+            { kulturart: null, flurbuchKulturart: 'Bruchweide' },
+            { kulturart: 1, flurbuchKulturart: null }
+        ]);
+    });
+    it('ignores empty parts and empty cells', function () {
+        expect(t.parseTaxenKulturarten('Lippe=Weide,, ', map)).to.deep.equal([{ kulturart: null, flurbuchKulturart: 'Lippe=Weide' }]);
+        expect(t.parseTaxenKulturarten('  ', map)).to.deep.equal([]);
+        expect(t.parseTaxenKulturarten(null, map)).to.deep.equal([]);
+    });
+});
