@@ -324,6 +324,7 @@ function mapKulturartTaxe(kulturart:string):MutterrolleTaxeKulturart {
     case 'heide':
     case 'heiden':
         return MutterrolleTaxeKulturart.Heide;
+    case 'oeden':
     case 'lachen, oeden, etc.':
         return MutterrolleTaxeKulturart.Oede;
     }

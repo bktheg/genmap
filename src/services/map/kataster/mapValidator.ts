@@ -262,7 +262,7 @@ function validateSizeAgainstReinertrag(gemeinde:gemeindeType.GemeindeId):Validat
                         gemeinde, 
                         flur.getId(), 
                         parzelle.nr, 
-                        'Reinertrag passt nicht zum berechneten Wert. Berechnet wurde '+individualValues+' summiert '+estimatedReinertrag.toString()+'. '+
+                        'Reinertrag passt nicht zum berechneten Wert für '+subrow.typPlain+'. Berechnet wurde '+individualValues+' summiert '+estimatedReinertrag.toString()+'. '+
                         'Abweichung '+new unitConversion.Money(0,0,delta).rebalance().toString()+'. '+
                         'Aktueller Wert entspricht Satz '+expectedTaxPerMorgen
                     );
