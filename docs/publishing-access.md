@@ -128,7 +128,7 @@ Die Datei `tilejson.json` enthält die echte `SERVER_URL` (Mapbox GL ersetzt kei
 
 ### Wenn mehrere gleichzeitig veröffentlichen
 
-Gemeinsame Dateien (Kacheln an Kreisgrenzen, `tilejson.json`, Metadaten) werden nur geschrieben, wenn sie seit dem Lesen niemand verändert hat. Die Warnung `… wurde zwischenzeitlich verändert … (Versuch n von 3)` bedeutet, dass jemand anderes gerade ebenfalls veröffentlicht hat; bei Kacheln und `tilejson.json` liest genmap die Datei dann neu und verschmilzt bzw. berechnet sie selbständig erneut, es ist nichts zu tun. Bricht `genmap publish` bei einer Kachel nach drei Versuchen ab, wurden keine Daten anderer überschrieben und das Manifest nicht veröffentlicht; bricht es erst bei `tilejson.json` ab, ist das Manifest bereits veröffentlicht. In beiden Fällen einfach später `genmap publish <kreise>` erneut ausführen. Metadaten-Dateien werden nicht neu verschmolzen: hat sie jemand anderes gerade geändert, bricht `--metadata` sofort ab, ohne die Datei zu überschreiben (vorher geschriebene Metadaten-Dateien bleiben geschrieben); dann später `genmap metadata` und den Befehl erneut ausführen oder klären, wer die Datei veröffentlicht hat. Veröffentlichen Sie Ihre Kreise möglichst in einem Aufruf und nicht mehrere Aufrufe gleichzeitig. Wie das bedingte Schreiben gegen einen lokalen Test-Speicher geprüft wird (`S3_ENDPOINT`), zeigt `src/test/concurrentPublish.spec.cjs`.
+Gemeinsame Dateien (Kacheln an Kreisgrenzen, `tilejson.json`, Metadaten) werden nur geschrieben, wenn sie seit dem Lesen niemand verändert hat. Die Warnung `… wurde zwischenzeitlich verändert … (Versuch n von 3)` bedeutet, dass jemand anderes gerade ebenfalls veröffentlicht hat; bei Kacheln und `tilejson.json` liest genmap die Datei dann neu und verschmilzt bzw. berechnet sie selbständig erneut, es ist nichts zu tun. Bricht `genmap publish` bei einer Kachel nach drei Versuchen ab, wurden keine Daten anderer überschrieben und das Manifest nicht veröffentlicht; bricht es erst bei `tilejson.json` ab, ist das Manifest bereits veröffentlicht. In beiden Fällen einfach später `genmap publish <kreise>` erneut ausführen. Metadaten-Dateien werden nicht neu verschmolzen: hat sie jemand anderes gerade geändert, bricht `--metadata` sofort ab, ohne die Datei zu überschreiben (vorher geschriebene Metadaten-Dateien bleiben geschrieben); dann später `genmap metadata` und den Befehl erneut ausführen oder klären, wer die Datei veröffentlicht hat. Veröffentlichen Sie Ihre Kreise möglichst in einem Aufruf und nicht mehrere Aufrufe gleichzeitig. Wie mehrere Mitwirkende gegen einen lokalen Test-Speicher geprüft werden (`S3_ENDPOINT`), beschreibt [Test: zwei Mitwirkende, zwei Datenbanken, ein Kachelset](zwei-mitwirkende-test.md).
 
 ### Das öffentliche Kachelset prüfen und einen Lauf zurücknehmen
 
@@ -180,8 +180,34 @@ Hinweise:
 - **Fehlende Metadaten-Datei und `ListBucket`:** Ohne `s3:ListBucket` antwortet der Speicher auf eine Anfrage nach einer noch nicht vorhandenen Datei mit „kein Zugriff“ (403) statt „nicht vorhanden“ (404). `publish --metadata` bricht dann ab, statt die Datei für neu zu halten. Die Bedingung der erzeugten Richtlinie erlaubt das Auflisten nur für `tilesets/kataster1826/*` und `manifests/*`; für ein Erstveröffentlichen von Metadaten mit einem eingeschränkten Zugang ist eine weitere Berechtigung `s3:ListBucket` ohne diese Bedingung nötig. Mit dem Zugang des Betreuers ist das nicht aufgefallen; mit einem eingeschränkten Zugang wird es erst in Story 3.4 geprüft.
 - **Metadaten veröffentlichen:** `genmap publish --metadata [--dry-run] [--yes]` (auch zusammen mit Kreisen: `genmap publish dortmund --metadata`, dann zuerst die Kacheln). `--dry-run` zeigt nur neu/geändert/unverändert und schreibt nichts. Nach dem Schreiben wird jede Datei noch einmal geprüft.
 - **Prüfung ohne Änderung:** `publish-check` schreibt bewusst nichts. Die Schreibrechte werden mit einer Schreibanfrage geprüft, die an einer Bedingung scheitern muss (`.publish-check` in den eigenen Ordnern), und die Berechtigung für die Auffrischung mit einer absichtlich ungültigen Anfrage.
-- **Nur teilweise verifiziert:** Gegen das echte AWS wurde bisher nur der Fall „alle Berechtigungen vorhanden“ geprüft. Dass der Speicher die Bedingung der Schreibprüfung beachtet (sonst entsteht eine leere Datei `.publish-check`), dass CloudFront erst die Berechtigung und dann den Pfad prüft, und die Meldungen bei fehlenden Berechtigungen müssen mit dem ersten eingeschränkten Zugang (Epic 3) bestätigt werden. Die Berechtigung zum Löschen (`s3:DeleteObject`) wird nicht geprüft, weil das nicht ohne Änderung geht.
+- **Nur teilweise verifiziert:** Gegen das echte AWS wurde bisher nur der Fall „alle Berechtigungen vorhanden“ geprüft, am 07.12.2026 auch mit dem ersten eingeschränkten Zugang (Kreis Wiedenbrück); die Fälle mit fehlenden Berechtigungen und falschen Schlüsseln stehen noch aus. Dass der Speicher die Bedingung der Schreibprüfung beachtet (sonst entsteht eine leere Datei `.publish-check`), dass CloudFront erst die Berechtigung und dann den Pfad prüft, und die Meldungen bei fehlenden Berechtigungen müssen mit dem ersten eingeschränkten Zugang (Epic 3) bestätigt werden. Die Berechtigung zum Löschen (`s3:DeleteObject`) wird nicht geprüft, weil das nicht ohne Änderung geht.
 - **Kein zweiter Speicher:** Es ist nichts weiter in AWS anzulegen.
+
+### Einen eingeschränkten Zugang prüfen
+
+Bevor ein Zugang weitergegeben wird, sollte einmal geprüft werden, dass `publish-check` jede fehlende Berechtigung richtig meldet. Die Prüfung läuft gegen das echte AWS, schreibt aber nichts (siehe „Prüfung ohne Änderung“ oben).
+
+1. Richtlinie erzeugen: `npm run genmap -- publish-policy <kreis> > policy.json`, `<ACCOUNT_ID>` ersetzen. In Windows PowerShell 5.1 schreibt `>` die Datei als UTF-16 bzw. mit BOM, was der JSON-Editor von IAM ablehnen kann; dort stattdessen in `cmd` ausführen oder mit PowerShell 7 `| Set-Content -Encoding utf8NoBOM policy.json` verwenden.
+2. Drei Abwandlungen davon anlegen (Kopien der Datei, je eine Änderung):
+   - (c1) ohne den Eintrag mit `"Sid": "AuslieferungAuffrischen"`,
+   - (c2) im Eintrag `"Sid": "EigeneKreisUebersicht"` ohne `s3:PutObject`,
+   - (c3) im Eintrag `"Sid": "KachelsetLesenSchreibenLoeschen"` ohne `s3:PutObject`.
+3. In der AWS-Konsole (IAM) den Benutzer anlegen (z. B. `genmap-<kreis>`), die unveränderte Richtlinie als Inline-Richtlinie (Berechtigungen hinzufügen → Inline-Richtlinie erstellen, Editor auf JSON) anhängen und einen Zugangsschlüssel erzeugen.
+4. In einem eigenen Ordner eine Kopie der `.env` anlegen, in der nur `AWS_ACCESS_KEY_ID` und `AWS_SECRET_ACCESS_KEY` durch die des neuen Benutzers ersetzt sind. Im Computer darf kein `AWS_…` gesetzt sein. In diesem Ordner `node <genmap>/dist/cli.js publish-check --kreis <kreis>` ausführen, für jeden Fall einmal:
+
+| Fall | Erwartete Meldung (nur der Fall „unveränderte Richtlinie“ wurde am 07.12.2026 beobachtet) |
+| --- | --- |
+| (a) Zugangsschlüssel falsch (z. B. `AKIA` und 16 zufällige Zeichen) | erwartet, noch nicht beobachtet: `Der Zugangsschlüssel (AWS_ACCESS_KEY_ID) ist unbekannt oder wurde gelöscht.` |
+| (b) richtiger Zugangsschlüssel, falsches Passwort | erwartet, noch nicht beobachtet: `Das geheime Passwort (AWS_SECRET_ACCESS_KEY) passt nicht zum Zugangsschlüssel.` |
+| (c1) Richtlinie ohne `AuslieferungAuffrischen` | nur `✖ Auffrischen der Auslieferung (CloudFront): Es fehlt die Berechtigung: …`, alles andere ✔, Fehlercode 1 |
+| (c2) `EigeneKreisUebersicht` ohne `s3:PutObject` | nur `✖ Schreiben der Kreis-Übersicht <kreis>: Es fehlt die Berechtigung: …`, alles andere ✔, Fehlercode 1 |
+| (c3) `KachelsetLesenSchreibenLoeschen` ohne `s3:PutObject` | nur `✖ Schreiben im öffentlichen Kachelset: Es fehlt die Berechtigung: …`, alles andere ✔, Fehlercode 1 |
+| unveränderte Richtlinie | alles ✔, `Alles in Ordnung: Veröffentlichen ist möglich.` |
+
+Zwischen den Fällen die Inline-Richtlinie in der Konsole austauschen. Änderungen in IAM wirken erst nach einigen Sekunden; sieht ein Ergebnis nach dem vorherigen Fall aus, kurz warten und noch einmal prüfen.
+
+5. Danach mit dem eigenen Zugang nachsehen, dass nichts verändert wurde: unter `tilesets/kataster1826/.publish-check` und `manifests/<kreis>/.publish-check` liegt keine Datei, und in CloudFront ist seit Beginn der Prüfung keine Auffrischung (Invalidation) entstanden.
+6. Zum Schluss die **unveränderte** Richtlinie wieder anhängen und `publish-check` noch einmal ausführen: alles ✔. Weil der Schlüssel beim Prüfen auf dem eigenen Rechner lag, kann es sinnvoll sein, vor der Weitergabe einen neuen Schlüssel zu erzeugen und den alten zu löschen.
 
 ### Rotation (einmalig, manuell)
 

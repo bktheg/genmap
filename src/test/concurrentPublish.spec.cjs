@@ -2,6 +2,7 @@ var fs = require('fs');
 var chai = require('chai');
 var expect = chai.expect;
 var fx = require('./support/publishFixtures.cjs');
+var endpointFx = require('./support/testEndpoint.cjs');
 
 // Story 3.3 (AC 4, 5): two publications against a real S3-compatible test endpoint.
 // Runs only if S3_ENDPOINT is set in the process environment (mocha never reads .env).
@@ -9,7 +10,6 @@ describe('concurrent publications (test endpoint S3_ENDPOINT)', function () {
     this.timeout(120000);
     var endpoint = (process.env.S3_ENDPOINT || '').trim();
     var bucket = (process.env.S3_TEST_BUCKET || 'genmap-concurrency-test').trim();
-    var PREFIXES = ['tilesets/kataster1826/', 'manifests/'];
     var m;
     var sdk;
     var store;
@@ -28,9 +28,7 @@ describe('concurrent publications (test endpoint S3_ENDPOINT)', function () {
         context.skip();
     }
 
-    function statusOf(e) {
-        return e && e.$metadata && e.$metadata.httpStatusCode;
-    }
+    var statusOf = endpointFx.statusOf;
 
     function isConditionalFailure(e) {
         var status = statusOf(e);
@@ -88,21 +86,11 @@ describe('concurrent publications (test endpoint S3_ENDPOINT)', function () {
     }
 
     async function clean() {
-        for (var prefix of PREFIXES) {
-            var token;
-            do {
-                var response = await send(new sdk.ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
-                for (var entry of response.Contents || []) {
-                    await send(new sdk.DeleteObjectCommand({ Bucket: bucket, Key: entry.Key }));
-                }
-                token = response.IsTruncated ? response.NextContinuationToken : undefined;
-            } while (token);
-        }
+        await endpointFx.emptyPrefixes(sdk, store.s3, bucket);
     }
 
     async function readObject(key) {
-        var response = await send(new sdk.GetObjectCommand({ Bucket: bucket, Key: key }));
-        return Buffer.from(await response.Body.transformToByteArray());
+        return endpointFx.readObject(sdk, store.s3, bucket, key);
     }
 
     before(async function () {
@@ -110,43 +98,14 @@ describe('concurrent publications (test endpoint S3_ENDPOINT)', function () {
             return skipWith(this, 'S3_ENDPOINT ist nicht gesetzt, der Test mit einem Test-Speicher wird übersprungen.');
         }
         m = await fx.loadModules();
-        var host = '';
-        try {
-            host = new URL(endpoint).hostname;
-        }
-        catch (e) {
-            host = '';
-        }
-        if (host === '' || m.publishConfig.isAwsHost(host)) {
-            throw new Error('S3_ENDPOINT zeigt auf AWS oder ist keine gültige Adresse (' + endpoint + '). Dieser Test läuft nur gegen einen Test-Speicher, niemals gegen den echten.');
-        }
-        // the same validation as genmap itself (http(s), host and port only, no AWS host)
-        var s3Endpoint = m.publishConfig.readS3Endpoint({ S3_ENDPOINT: endpoint });
-        var publicBucket = (process.env.AWS_PUBLIC_BUCKET || '').trim();
-        if (publicBucket !== '' && publicBucket === bucket) {
-            throw new Error('S3_TEST_BUCKET ist gleich AWS_PUBLIC_BUCKET (' + bucket + '). Dieser Test leert Präfixe des Buckets und läuft nur gegen einen eigenen Test-Bucket.');
-        }
+        var s3Endpoint = endpointFx.checkEndpoint(m, endpoint);
+        endpointFx.checkTestBuckets([bucket], 'S3_TEST_BUCKET');
         sdk = await import('@aws-sdk/client-s3');
         consola = (await import('consola')).consola;
         level = consola.level;
         consola.level = 0;
-        var config = {
-            accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
-            secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || '',
-            region: (process.env.AWS_REGION || 'us-east-1').trim(),
-            publicBucket: bucket,
-            distributionId: '',
-            serverUrl: '',
-            s3Endpoint: s3Endpoint
-        };
-        store = { config: config, s3: m.s3Client.createS3Client(config), cloudFront: null };
-        try {
-            await send(new sdk.HeadBucketCommand({ Bucket: bucket }));
-        }
-        catch (e) {
-            if (statusOf(e) !== 404 && e.name !== 'NotFound' && e.name !== 'NoSuchBucket') { throw e; }
-            await send(new sdk.CreateBucketCommand({ Bucket: bucket }));
-        }
+        store = endpointFx.createStore(m, s3Endpoint, bucket);
+        await endpointFx.ensureBucket(sdk, store.s3, bucket);
         var reason = await probe();
         if (reason !== null) {
             return skipWith(this, 'Der Test-Speicher unterstützt kein bedingtes Schreiben (If-Match/If-None-Match), Test übersprungen. (' + reason + ')');

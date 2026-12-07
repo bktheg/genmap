@@ -53,7 +53,7 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 
 - Manifest queries (gemeinden, adminIds, bbox) and tile rendering share no snapshot; a concurrent `generate`/`metadata` run could make them disagree.
 - A Gemeinde with null `buergermeisterei` or an admin row with null `kreis` is silently omitted from every Kreis contribution.
-- Multi-Kreis isolation (tasks 6.3b, 6.4b) not verified against real data; only dortmund has done data locally.
+- ~~Multi-Kreis isolation (tasks 6.3b, 6.4b) not verified against real data; only dortmund has done data locally.~~ — RESOLVED 2026-12-05 by Story 3.4: `src/test/twoContributors.spec.cjs` publishes dortmund and bochum from separate databases (each without the other Kreis) in both orders, byte-identical to one call from one database.
 - SHA-256 hashing exists twice (`sha256Hex` in contributionManifest.ts, inline `createHash` in `renderTileTree`); can drift.
 - Blocking retries (`Atomics.wait` rename, `rmSync` retries up to 20 x 500 ms) now also apply to `export-tiles`.
 - No automated tests for `renderTileTree`, `swapFolder` failure/restore, `prepareContributions`.
@@ -102,3 +102,9 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - Reinertrag validation: if a Kulturart maps to a Taxen-Kulturart but there is no Taxen row for it (or its Fluren exclude the Flur), the estimate silently becomes 0, giving a misleading "Reinertrag passt nicht" instead of "keine Taxen-Zeile" (`mapValidator.ts`, pre-existing).
 - `MutterrolleTaxeEntry.getTaxe`: a Klasse outside 1–5 or an empty class cell silently counts as 0 (pre-existing).
 - `unitConversion.parseMoney`: partial values such as "5" or "5.10" can give NaN fields, which then pass the delta check silently (pre-existing).
+
+## Deferred from: code review of story-3.4 (2026-12-07)
+
+- Test endpoint helper reads and deletes ~4400 objects per bucket one by one; batching `DeleteObjects` and bounded parallel reads would shorten the 22-minute two-contributors run (`src/test/support/testEndpoint.cjs`).
+- The "no CloudFront invalidation" check in `twoContributors.spec.cjs` asserts log text only, not a CloudFront client call.
+- Story 3.4 AC 4 / Task 6: restricted IAM user (Kreis Wiedenbrück) with wrong key id, wrong secret and one missing permission at a time (CloudFront, `manifests/<kreis>/`, `tilesets/kataster1826/`) against AWS is not yet run; also keeps open 2.1 Task 7.4, 2.5 ListBucket and 3.1 verify/restore. Maintainer decision 2026-12-07.
