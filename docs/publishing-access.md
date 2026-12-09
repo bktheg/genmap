@@ -1,5 +1,7 @@
 # Zugang zum Veröffentlichen der Karte
 
+Eine Schritt-für-Schritt-Anleitung für Mitwirkende finden Sie in [veroeffentlichen.md](veroeffentlichen.md).
+
 Dieses Dokument beschreibt, wie der Zugang zum Veröffentlichen der Karte eingerichtet wird. Es gibt nur eine einzige Stelle für alle Zugangsdaten: die Datei `.env`. Es werden **keine** zusätzlichen Programme, Profile oder Skripte gebraucht.
 
 **Was genmap selbst prüft:** `npm run genmap -- publish-check` prüft, ob alle Einträge in `.env` vorhanden sind, ob der Zugang angenommen wird und ob die nötigen Berechtigungen vorhanden sind. Dabei soll nichts verändert werden (siehe Hinweis „Prüfung ohne Änderung“ für den Betreuer).
@@ -147,8 +149,8 @@ Gemeinsame Dateien (Kacheln an Kreisgrenzen, `tilejson.json`, Metadaten) werden 
 | `Keine Probleme gefunden: N Kacheln, M Kreise geprüft.` | Das Kachelset ist in sich stimmig. |
 | `… Probleme gefunden (…)` mit Gruppen | Jede Gruppe nennt Kachel und Grund. Nichts wird automatisch repariert. Ursache klären, dann den Kreis neu vorbereiten und veröffentlichen oder einen Lauf zurücknehmen. |
 | `Unerwartetes Objekt tilesets/kataster1826/…` | Eine Datei, die keine Kachel ist (z. B. ein Testobjekt). Von Hand entfernen, wenn sie nicht gebraucht wird. |
-| `Im Bucket liegt kein Manifest …` | Es gibt nichts zu prüfen (leerer Bucket oder falsche Zugangsdaten). Der Befehl endet mit Fehlercode 1. |
-| `… wurde zwischenzeitlich verändert (bedingtes Schreiben abgelehnt), übersprungen` | Jemand hat die Kachel während des Zurückschreibens verändert. Es wird nicht erneut versucht; prüfen, wer veröffentlicht, und den Befehl danach wiederholen. |
+| `Im öffentlichen Speicher liegt kein Manifest …` | Es gibt nichts zu prüfen (leerer Speicher oder falsche Zugangsdaten). Der Befehl endet mit Fehlercode 1. |
+| `… wurde zwischenzeitlich verändert (vermutlich veröffentlicht gerade jemand), übersprungen` | Jemand hat die Kachel während des Zurückschreibens verändert. Es wird nicht erneut versucht; prüfen, wer veröffentlicht, und den Befehl danach wiederholen. |
 | `Die Sicherung ist unvollständig oder verändert, es wurde nichts zurückgeschrieben.` | Sicherungsdatei fehlt oder passt nicht mehr zu `run.json`. Den Ordner nicht ändern, Betreuer informieren. |
 
 ### Wichtig

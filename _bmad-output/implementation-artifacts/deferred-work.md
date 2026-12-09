@@ -108,3 +108,11 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - Test endpoint helper reads and deletes ~4400 objects per bucket one by one; batching `DeleteObjects` and bounded parallel reads would shorten the 22-minute two-contributors run (`src/test/support/testEndpoint.cjs`).
 - The "no CloudFront invalidation" check in `twoContributors.spec.cjs` asserts log text only, not a CloudFront client call.
 - Story 3.4 AC 4 / Task 6: restricted IAM user (Kreis Wiedenbrück) with wrong key id, wrong secret and one missing permission at a time (CloudFront, `manifests/<kreis>/`, `tilesets/kataster1826/`) against AWS is not yet run; also keeps open 2.1 Task 7.4, 2.5 ListBucket and 3.1 verify/restore. Maintainer decision 2026-12-07.
+
+## Deferred from: code review of story-3-5 (2026-12-08)
+
+- Guide samples not run in a real session: confirm-prompt look, `publish-prepare` duration, summary/website lines, stale-warning re-run claim, `npm run build` requirement. Covered by the maintainer's walkthrough (AC 3).
+- `messageWording.spec.cjs` scans only single-line literals under `src/services/publish/**`; `cli.ts` literals (`S3_ENDPOINT`, "IAM-Richtlinie" in `publish-policy`) and multi-line messages are not scanned.
+- `manifestStore.parseWithHint` appends "Bitte den Betreuer informieren." to messages stored in `listRemoteManifestsTolerant` `broken[].message`; check the verify report for repeated or misplaced hints.
+- The guide hard-codes "3" retries (`MAX_ATTEMPTS = 3` in publishRun, tilejsonRun, s3Client).
+- Remaining technical vocabulary in messages (`Manifest`, `AWS_*`, `cloudfront:CreateInvalidation`) kept on purpose (Story 3.5 Completion Notes).

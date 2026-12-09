@@ -20,7 +20,7 @@ export async function headObject(store:Store, key:string):Promise<RemoteMetadata
     try {
         const response = await store.s3.send(new HeadObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
         if( !response.ETag ) {
-            throw new Error('Für ' + key + ' wurde kein ETag geliefert, bedingtes Schreiben ist nicht möglich.')
+            throw new Error(accessCheck.missingVersionMessage('die Datei', key, 'Schreiben'))
         }
         const metadata = response.Metadata || {}
         const sha256 = Object.prototype.hasOwnProperty.call(metadata, 'sha256') && metadata['sha256'] ? String(metadata['sha256']).toLowerCase() : null
@@ -39,7 +39,7 @@ export async function readObject(store:Store, key:string):Promise<Buffer|null> {
     try {
         const response = await store.s3.send(new GetObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
         if( !response.Body ) {
-            throw new Error('Leere Antwort beim Lesen von ' + key + '.')
+            throw new Error('Der Speicher hat beim Lesen von ' + key + ' nichts geliefert. Bitte den Befehl wiederholen; tritt es erneut auf, den Betreuer informieren.')
         }
         return Buffer.from(await response.Body.transformToByteArray())
     }

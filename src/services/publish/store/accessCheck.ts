@@ -135,3 +135,7 @@ export function describeWriteFailure(key:string, error:any):string {
             return problemMessage(problem, what) + ' (' + what + ')'
     }
 }
+
+export function missingVersionMessage(what:string, key:string, action:'Schreiben'|'Löschen'):string {
+    return 'Für ' + what + ' ' + key + ' liegt keine Versionskennung vor; das ' + action + ' wäre nicht sicher, deshalb wurde nichts geändert. Bitte den Betreuer informieren.'
+}

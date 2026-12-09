@@ -37,7 +37,7 @@ export async function verifyPublic(store:Store):Promise<VerifyResult> {
     consola.start('Lese die Manifeste')
     const tolerant = await manifestStore.listRemoteManifestsTolerant(store)
     if( tolerant.manifests.length === 0 && tolerant.broken.length === 0 ) {
-        throw new Error('Im Bucket liegt kein Manifest unter ' + objectKeys.MANIFEST_PREFIX + ', es gibt nichts zu prüfen.')
+        throw new Error('Im öffentlichen Speicher liegt kein Manifest unter ' + objectKeys.MANIFEST_PREFIX + ', es gibt nichts zu prüfen.')
     }
     consola.start('Liste die öffentlichen Kacheln')
     const listing = await tileStore.listPublicTiles(store)

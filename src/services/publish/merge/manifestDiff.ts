@@ -94,7 +94,7 @@ export function compareManifests(local:ContributionManifest, remote:Contribution
         }
     }
     if( local.kreis !== remote.kreis ) {
-        throw new Error('Die veröffentlichte Datei manifests/' + local.kreis + '/manifest.json gehört zu Kreis "' + remote.kreis + '", erwartet war "' + local.kreis + '".')
+        throw new Error('Die veröffentlichte Datei manifests/' + local.kreis + '/manifest.json gehört zu Kreis "' + remote.kreis + '", erwartet war "' + local.kreis + '". Bitte den Betreuer informieren.')
     }
     const result:ManifestDiff = {
         firstPublication: false,

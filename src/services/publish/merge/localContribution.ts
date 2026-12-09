@@ -46,11 +46,17 @@ export function readLocalContribution(baseDir:string, kreis:string, tools:LocalT
         text = fs.readFileSync(manifestPath, 'utf-8')
     }
     catch( e ) {
-        throw new Error('Die Datei ' + manifestPath + ' kann nicht gelesen werden (' + (e.code || e.message) + ').')
+        throw new Error('Die Datei ' + manifestPath + ' kann nicht gelesen werden (' + (e.code || e.message) + '). Bitte prüfen, ob die Datei vorhanden ist, oder "genmap publish-prepare ' + kreis + '" erneut ausführen.')
     }
-    const manifest = tools.parseManifest(text, manifestPath)
+    let manifest:ContributionManifest
+    try {
+        manifest = tools.parseManifest(text, manifestPath)
+    }
+    catch( e ) {
+        throw new Error(e.message + ' Bitte "genmap publish-prepare ' + kreis + '" erneut ausführen.')
+    }
     if( manifest.kreis !== kreis ) {
-        throw new Error('Die Datei ' + manifestPath + ' gehört zu Kreis "' + manifest.kreis + '", erwartet war "' + kreis + '".')
+        throw new Error('Die Datei ' + manifestPath + ' gehört zu Kreis "' + manifest.kreis + '", erwartet war "' + kreis + '". Bitte "genmap publish-prepare ' + kreis + '" erneut ausführen.')
     }
 
     const problems:string[] = []

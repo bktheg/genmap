@@ -17,7 +17,7 @@ const TOOLS:localContribution.LocalTools = { sha256Hex, parseManifest: manifestD
 
 export function defaultBaseDir():string {
     if( !process.env.KATASTER_PATH ) {
-        throw new Error('KATASTER_PATH ist nicht gesetzt')
+        throw new Error('KATASTER_PATH ist nicht gesetzt. Bitte den Eintrag in der .env-Datei ergänzen (siehe docs/publishing-access.md) oder den Betreuer fragen.')
     }
     return path.join(process.env.KATASTER_PATH, CONTRIBUTION_FOLDER)
 }

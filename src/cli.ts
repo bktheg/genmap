@@ -153,8 +153,9 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     setLogLevel(argv.verbose)
     consola.start('Prüfe Zugang zum Veröffentlichen')
     warnAboutOverriddenVariables()
-    const store = s3Client.getStore()
+    let store:s3Client.Store|undefined
     try {
+        store = s3Client.getStore()
         const kreise = argv.kreis !== undefined ? publishConfig.validateKreisIds(argv.kreis as string | string[]) : []
         consola.info('Zugangsschlüssel: ' + publishConfig.maskKeyId(store.config.accessKeyId))
         consola.info('Region: ' + store.config.region)
@@ -184,8 +185,15 @@ const parsedArgs = yargs.default(hideBin(process.argv))
             consola.success('Alles in Ordnung: Veröffentlichen ist möglich.')
         }
     }
+    catch( e ) {
+        consola.error(e.message)
+        consola.debug(e)
+        process.exitCode = 1
+    }
     finally {
-        s3Client.destroyStore()
+        if( store ) {
+            s3Client.destroyStore()
+        }
     }
 })
 .command('publish-policy <kreise>', 'Gibt die IAM-Richtlinie für genau diese Kreise aus (kein AWS-Aufruf, keine Geheimnisse)', (yargs) => {
@@ -322,7 +330,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                         const run = await publishRun.publishRun(store, results, { baseDir, backupRoot: publishRun.defaultBackupRoot(), cacheSeconds, confirm })
                         consola.success('Veröffentlicht: ' + run.created + ' Kacheln neu, ' + run.replaced + ' ersetzt, ' + run.deleted + ' gelöscht, ' + run.unchanged + ' unverändert; Manifest geschrieben für: ' + (run.manifests.length > 0 ? run.manifests.join(', ') : 'keinen Kreis (unverändert)'))
                         if( run.backupDir ) {
-                            consola.info('Sicherung der ersetzten Kacheln: ' + run.backupDir + ' (bleibt bestehen, bis du den Ordner löschst)')
+                            consola.info('Sicherung der ersetzten Kacheln: ' + run.backupDir + ' (bleibt bestehen, bis Sie den Ordner löschen)')
                         }
                         const tilejson = await tilejsonRun.publishTilejson(store, { dryRun: false, local: [], renderTilejson, worldBounds: tileExporter.WORLD_BOUNDS, onWritten: () => { tilejsonChanged = true } })
                         consola.success(tilejsonPlan.formatTilejsonPlan(tilejson.state) + (tilejson.written ? ' (veröffentlicht)' : ''))

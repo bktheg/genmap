@@ -79,7 +79,7 @@ export async function publishTilejson(store:Store, options:TilejsonOptions):Prom
             return { state, written: true, bytes: stored, text: stored.toString('utf-8') }
         }
         if( attempt >= MAX_ATTEMPTS ) {
-            throw new Error('Die Datei ' + objectKeys.TILEJSON_KEY + ' wurde während des Schreibens ' + MAX_ATTEMPTS + ' Mal von jemand anderem verändert (Bedingung nicht erfüllt). Bitte später erneut versuchen.')
+            throw new Error('Die Datei ' + objectKeys.TILEJSON_KEY + ' wurde während des Schreibens ' + MAX_ATTEMPTS + ' Mal von jemand anderem verändert. Vermutlich veröffentlicht gerade noch jemand; bitte kurz warten und den Befehl wiederholen.')
         }
         consola.warn('Die Datei ' + objectKeys.TILEJSON_KEY + ' wurde zwischenzeitlich verändert, berechne sie neu (Versuch ' + attempt + ' von ' + MAX_ATTEMPTS + ')')
     }

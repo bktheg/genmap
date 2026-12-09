@@ -161,7 +161,7 @@ async function computeTile(store:Store, tile:string, kreise:KreisDiff[], baseDir
             try {
                 const contributionBytes = fs.readFileSync(file)
                 if( tileStore.sha256Of(contributionBytes) !== k.local.tiles[tile] ) {
-                    plan.problems.push('Kachel ' + tile + ': der Beitrag ' + file + ' stimmt nicht mehr mit der Prüfsumme im Manifest überein, bitte publish-prepare erneut ausführen')
+                    plan.problems.push('Kachel ' + tile + ': der Beitrag ' + file + ' stimmt nicht mehr mit dem Manifest überein, bitte "genmap publish-prepare ' + k.kreis + '" erneut ausführen')
                     return plan
                 }
                 contribution = tileCodec.decodeTile(tileCodec.gunzipTile(contributionBytes))
@@ -371,7 +371,7 @@ export async function publishRun(store:Store, plans:KreisDiff[], options:RunOpti
                     return
                 }
                 if( attempt >= MAX_ATTEMPTS ) {
-                    throw new Error('Die Kachel ' + objectKeys.tileKey(plan.tile) + ' wurde während des Schreibens ' + MAX_ATTEMPTS + ' Mal von jemand anderem verändert (Bedingung nicht erfüllt). Bitte später erneut versuchen. Das Manifest wurde nicht veröffentlicht.')
+                    throw new Error('Die Kachel ' + objectKeys.tileKey(plan.tile) + ' wurde während des Schreibens ' + MAX_ATTEMPTS + ' Mal von jemand anderem verändert. Vermutlich veröffentlicht gerade noch jemand; bitte kurz warten und den Befehl wiederholen. Das Manifest wurde nicht veröffentlicht.')
                 }
                 consola.warn('Die Kachel ' + plan.tile + ' wurde zwischenzeitlich verändert, lese sie neu und verschmelze erneut (Versuch ' + attempt + ' von ' + MAX_ATTEMPTS + ')')
                 plan = await computeTile(store, plan.tile, involvedByTile[plan.tile], options.baseDir)

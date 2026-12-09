@@ -67,7 +67,7 @@ async function buildKreisManifest(kreis:string, version:string, written:tileExpo
     const gemeinden = await gemeindenOfKreis(kreis);
     const clashes = areaFid.findPrefixClashes(gemeinden.map(g => g.id));
     if( clashes.length > 0 ) {
-        throw new Error(`Kreis "${kreis}": Gemeinden mit gleichem fid-Präfix: ${clashes.map(c => c.ids.join(' und ')).join('; ')}; die fid wären nicht eindeutig`);
+        throw new Error(`Kreis "${kreis}": Gemeinden mit gleichem fid-Präfix: ${clashes.map(c => c.ids.join(' und ')).join('; ')}; die fid wären nicht eindeutig. Bitte den Betreuer informieren.`);
     }
 
     const admin = await adminOfKreis(kreis);
@@ -75,7 +75,7 @@ async function buildKreisManifest(kreis:string, version:string, written:tileExpo
     admin.forEach(a => {
         const key = manifestModule.adminKey(a.type, a.id);
         if( seen.has(key) ) {
-            throw new Error(`Kreis "${kreis}": die Grenze "${key}" kommt mehrfach vor; die Zuordnung wäre nicht eindeutig`);
+            throw new Error(`Kreis "${kreis}": die Grenze "${key}" kommt mehrfach vor; die Zuordnung wäre nicht eindeutig. Bitte den Betreuer informieren.`);
         }
         seen.add(key);
     });

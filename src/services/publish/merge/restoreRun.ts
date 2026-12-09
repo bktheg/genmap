@@ -45,11 +45,17 @@ function readRunInfo(runDir:string):restorePlan.RunInfo {
         text = fs.readFileSync(file, 'utf-8')
     }
     catch( e ) {
-        throw new Error(describeFs(file, e) + '. Es wurde nichts verändert.')
+        throw new Error(describeFs(file, e) + '. Es wurde nichts verändert. Bitte den Betreuer informieren.')
     }
-    const info = restorePlan.parseRunInfo(text, file)
+    let info:restorePlan.RunInfo
+    try {
+        info = restorePlan.parseRunInfo(text, file)
+    }
+    catch( e ) {
+        throw new Error(e.message + ' Es wurde nichts verändert. Bitte den Betreuer informieren.')
+    }
     if( info.run !== path.basename(runDir) ) {
-        throw new Error('Die Datei ' + file + ' gehört zum Lauf "' + info.run + '", der Ordner heißt aber "' + path.basename(runDir) + '" (umbenannt oder kopiert?). Es wurde nichts verändert.')
+        throw new Error('Die Datei ' + file + ' gehört zum Lauf "' + info.run + '", der Ordner heißt aber "' + path.basename(runDir) + '" (umbenannt oder kopiert?). Es wurde nichts verändert. Bitte den Betreuer informieren.')
     }
     return info
 }
@@ -142,13 +148,13 @@ export async function restoreRun(store:Store, options:RestoreOptions):Promise<Re
             else {
                 const bytes = fs.readFileSync(backupFile(options.runDir, item.tile))
                 if( tileStore.sha256Of(bytes) !== entry.before ) {
-                    throw new Error('Die Sicherung ' + backupFile(options.runDir, item.tile) + ' hat sich während des Vorgangs verändert')
+                    throw new Error('Die Sicherung ' + backupFile(options.runDir, item.tile) + ' hat sich während des Vorgangs verändert. Bitte den Betreuer informieren.')
                 }
                 written = await tileStore.writePublicTile(store, item.tile, bytes, entry.before, state ? state.etag : null, options.cacheSeconds)
             }
             if( written === 'conflict' ) {
                 lostRace = true
-                outcome.skipped.push({ tile: item.tile, reason: objectKeys.tileKey(item.tile) + ' wurde zwischenzeitlich verändert (bedingtes Schreiben abgelehnt), übersprungen' })
+                outcome.skipped.push({ tile: item.tile, reason: objectKeys.tileKey(item.tile) + ' wurde zwischenzeitlich verändert (vermutlich veröffentlicht gerade jemand), übersprungen' })
                 return
             }
             const problem = await tileStore.verifyWritten(store, item.tile, item.action === 'delete' ? null : entry.before)

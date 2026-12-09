@@ -7,6 +7,15 @@ import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import type { ContributionManifest } from '#services/publish/contribution/contributionManifest'
 import type { Store } from '#services/publish/store/s3Client'
 
+function parseWithHint(text:string, key:string):ContributionManifest {
+    try {
+        return manifestDiff.parseManifest(text, key)
+    }
+    catch( e ) {
+        throw new Error(e.message + ' Bitte den Betreuer informieren.')
+    }
+}
+
 export async function readRemoteManifest(store:Store, kreis:string):Promise<ContributionManifest|null> {
     const key = objectKeys.manifestKey(kreis)
     let text:string|undefined
@@ -21,9 +30,9 @@ export async function readRemoteManifest(store:Store, kreis:string):Promise<Cont
         throw new Error(accessCheck.describeReadFailure(key, e))
     }
     if( text === undefined ) {
-        throw new Error('Leere Antwort beim Lesen von ' + key + '.')
+        throw new Error('Der Speicher hat beim Lesen von ' + key + ' nichts geliefert. Bitte den Befehl wiederholen; tritt es erneut auf, den Betreuer informieren.')
     }
-    return manifestDiff.parseManifest(text, key)
+    return parseWithHint(text, key)
 }
 
 export interface RemoteManifest {
@@ -125,10 +134,10 @@ export async function listRemoteManifestsTolerant(store:Store):Promise<TolerantM
             throw new Error(accessCheck.describeReadFailure(key, e))
         }
         if( text === undefined ) {
-            throw new Error('Leere Antwort beim Lesen von ' + key + '.')
+            throw new Error('Der Speicher hat beim Lesen von ' + key + ' nichts geliefert. Bitte den Befehl wiederholen; tritt es erneut auf, den Betreuer informieren.')
         }
         try {
-            slots[index] = { kreis, manifest: manifestDiff.parseManifest(text, key) }
+            slots[index] = { kreis, manifest: parseWithHint(text, key) }
         }
         catch( e ) {
             slots[index] = { kreis, message: e.message }

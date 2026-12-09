@@ -21,11 +21,11 @@ function isFiniteNumber(v:unknown):boolean {
 // bbox of a manifest: [west, south, east, north] in degrees, the same order as tilejson bounds.
 export function parseBbox(value:unknown, key:string):number[] {
     if( !Array.isArray(value) || value.length !== 4 || !value.every(isFiniteNumber) ) {
-        throw new Error('Die Datei ' + key + ' ist fehlerhaft: "bbox" muss genau vier endliche Zahlen enthalten (West, Süd, Ost, Nord).')
+        throw new Error('Die Datei ' + key + ' ist fehlerhaft: "bbox" muss genau vier endliche Zahlen enthalten (West, Süd, Ost, Nord). Bitte den Betreuer informieren.')
     }
     const [west, south, east, north] = value as number[]
     if( !(west < east) || !(south < north) ) {
-        throw new Error('Die Datei ' + key + ' ist fehlerhaft: "bbox" ist ungültig (West muss kleiner als Ost und Süd kleiner als Nord sein).')
+        throw new Error('Die Datei ' + key + ' ist fehlerhaft: "bbox" ist ungültig (West muss kleiner als Ost und Süd kleiner als Nord sein). Bitte den Betreuer informieren.')
     }
     return [west, south, east, north]
 }

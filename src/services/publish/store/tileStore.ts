@@ -32,7 +32,7 @@ export async function readPublicTile(store:Store, tile:string):Promise<PublicTil
         throw new Error(accessCheck.describeReadFailure(key, e))
     }
     if( !response.Body ) {
-        throw new Error('Leere Antwort beim Lesen von ' + key + '.')
+        throw new Error('Der Speicher hat beim Lesen von ' + key + ' nichts geliefert. Bitte den Befehl wiederholen; tritt es erneut auf, den Betreuer informieren.')
     }
     let bytes:Buffer
     try {
@@ -43,7 +43,7 @@ export async function readPublicTile(store:Store, tile:string):Promise<PublicTil
     }
     const etag = response.ETag
     if( !etag ) {
-        throw new Error('Für ' + key + ' wurde kein ETag geliefert, bedingtes Schreiben ist nicht möglich.')
+        throw new Error(accessCheck.missingVersionMessage('die Kachel', key, 'Schreiben'))
     }
     return { bytes, etag, sha256: sha256Of(bytes) }
 }
@@ -52,7 +52,7 @@ export async function readPublicTile(store:Store, tile:string):Promise<PublicTil
 export async function writePublicTile(store:Store, tile:string, bytes:Buffer, sha256:string, etag:string|null, cacheSeconds:number):Promise<WriteResult> {
     const key = objectKeys.tileKey(tile)
     if( etag !== null && !etag ) {
-        throw new Error('Für ' + key + ' fehlt der ETag, bedingtes Schreiben ist nicht möglich.')
+        throw new Error(accessCheck.missingVersionMessage('die Kachel', key, 'Schreiben'))
     }
     try {
         await store.s3.send(new PutObjectCommand({
@@ -78,7 +78,7 @@ export async function writePublicTile(store:Store, tile:string, bytes:Buffer, sh
 export async function deletePublicTile(store:Store, tile:string, etag:string):Promise<WriteResult> {
     const key = objectKeys.tileKey(tile)
     if( !etag ) {
-        throw new Error('Für ' + key + ' fehlt der ETag, bedingtes Löschen ist nicht möglich.')
+        throw new Error(accessCheck.missingVersionMessage('die Kachel', key, 'Löschen'))
     }
     try {
         await store.s3.send(new DeleteObjectCommand({ Bucket: store.config.publicBucket, Key: key, IfMatch: etag }))
@@ -116,7 +116,7 @@ export async function readManifestBytes(store:Store, kreis:string):Promise<Buffe
     try {
         const response = await store.s3.send(new GetObjectCommand({ Bucket: store.config.publicBucket, Key: key }))
         if( !response.Body ) {
-            throw new Error('Leere Antwort beim Lesen von ' + key + '.')
+            throw new Error('Der Speicher hat beim Lesen von ' + key + ' nichts geliefert. Bitte den Befehl wiederholen; tritt es erneut auf, den Betreuer informieren.')
         }
         return Buffer.from(await response.Body.transformToByteArray())
     }
