@@ -74,7 +74,7 @@ development_status:
   3-5-a-guide-for-a-contributor-without-technical-background: review
   epic-3-retrospective: optional
   epic-4: in-progress
-  4-1-design-the-target-metadata-format-with-the-frontend: ready-for-dev
+  4-1-design-the-target-metadata-format-with-the-frontend: done
   4-2-per-kreis-metadata-fragments: backlog
   4-3-assemble-the-global-metadata-files-from-fragments: backlog
   4-4-publish-fragments-and-assembled-files-with-delta-upload: backlog

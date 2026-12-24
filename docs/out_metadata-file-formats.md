@@ -2,6 +2,7 @@
 
 **Audience:** developers and AI agents that need to *read* the JSON files genmap produces.
 **Source of truth:** `src/services/map/kataster/metadataJsonWriter.ts`. If this document and that file disagree, the file wins — please fix this document.
+**Target format (draft):** see [metadata-format-v2.md](metadata-format-v2.md).
 
 ---
 
