@@ -233,6 +233,18 @@ Numbered so they can be copied into an issue. All refer to HEAD `5ebe01d`.
 - **Open point for 4.4 (maintainer, 2026-12-09): removing v2 objects after a test.** genmap never deletes keys (see the note on `s3:DeleteObject` in `publishing-access.md`), so v2 test objects under `metadata/` can only be removed by hand in the AWS console. To decide in 4.4: leave it manual (documented in the migration guide, with the exact prefix `metadata/<kreis>/`), or add an explicit, confirmed command restricted to the `metadata/` prefix that can never touch a legacy key or tiles. Related: remote `metadata/` keys without a local counterpart are neither reported nor deleted today (deferred-work, 2026-11-29); 4.4 should at least report them in the dry-run.
 - **IAM / `publish-policy`:** per-Kreis write rights become `metadata/<kreis>/*` next to `manifests/<kreis>/*`. The root-level metadata names (`admin.json`, …, `parzellen_*`) must stay writable by whoever publishes the global (legacy) files, as today.
 
+### Fragment manifest (Story 4.2)
+
+`out_metadata_kreise/<kreis>/manifest.json` (no genmap version, no timestamp, so a version bump alone never changes a hash):
+
+```json
+{ "manifestVersion": 1, "kreis": "dortmund",
+  "gemeinden": [ { "id": "annen", "bbox": [7.3475, 51.4097, 7.3912, 51.4687] } ],
+  "files": { "admin.json": "<sha256>", "parzellen_annen_1.json": "<sha256>" } }
+```
+
+`files` lists every file of the Kreis directory except the manifest (keys in code unit order, SHA-256 of the written bytes); `gemeinden[].bbox` is `[minLng, minLat, maxLng, maxLat]`, sorted by id. The fragment `admin.json` writes `bb` (Gemeinde) and `box` (Flur) directly as two points `[[minLng,minLat],[maxLng,maxLat]]` (D3). Consequence for 4.3: the legacy five-point ring cannot be restored from fragments, so the regression anchor for the assembled legacy `admin.json` can only be semantic (equal after normalising `bb`/`box` to min/max and sorting), not byte-identical. Fragment orders are code unit orders (never `localeCompare`) and differ from the legacy order on purpose.
+
 ---
 
 ## 9. Decision

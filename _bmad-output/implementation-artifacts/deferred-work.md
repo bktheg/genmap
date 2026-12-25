@@ -116,3 +116,7 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 - `manifestStore.parseWithHint` appends "Bitte den Betreuer informieren." to messages stored in `listRemoteManifestsTolerant` `broken[].message`; check the verify report for repeated or misplaced hints.
 - The guide hard-codes "3" retries (`MAX_ATTEMPTS = 3` in publishRun, tilejsonRun, s3Client).
 - Remaining technical vocabulary in messages (`Manifest`, `AWS_*`, `cloudfront:CreateInvalidation`) kept on purpose (Story 3.5 Completion Notes).
+
+## Deferred from: code review of story-4.2 (2026-12-25)
+
+- Gemeinde-id clash check across Kreise is not implemented in the fragment writer; impossible by construction while Gemeinde ids come from the static `gemeindeType`, revisit if ids become dynamic.

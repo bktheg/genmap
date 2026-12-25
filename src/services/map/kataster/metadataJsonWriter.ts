@@ -1,4 +1,5 @@
 import * as fs from 'fs'
+import * as path from 'path'
 import * as wkt from 'wkt'
 import * as mapReader from '#kataster/mapReader'
 import * as mutterrolle from '#kataster/mutterrolle'
@@ -6,6 +7,7 @@ import * as gemeindeType from '#kataster/gemeindeType'
 import * as database from '#utils/database'
 import * as infoReader from '#kataster/infoReader'
 import * as haeuserbuchReader from '#kataster/haeuserbuchReader'
+import * as metadataFragments from '#kataster/metadataFragments'
 import { consola } from 'consola'
 
 const katasterPath = process.env.KATASTER_PATH
@@ -18,7 +20,7 @@ type InfoExport = {
 function writeMetadataJson(fileName:string, data:any) {
     const dir = katasterPath+"/out_metadata";
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(dir+"/"+fileName, JSON.stringify(data, (k, v) => v != null ? v : undefined, 0));
+    fs.writeFileSync(dir+"/"+fileName, metadataFragments.serializeMetadata(data));
 }
 
 function roundCoords(coords:number[]) {
@@ -83,6 +85,7 @@ export async function writeMetadataAdminJson(kreise:gemeindeType.Kreis[], bgmstr
     } as AdminExport;
 
     writeMetadataJson("admin.json", adminExport);
+    return adminExport;
 }
 
 export async function generateBuergermeistereiJsonExport(buergermeistereien:gemeindeType.Buergermeisterei[], infos:infoReader.Info[]):Promise<BuergermeistereiExport[]> {
@@ -281,6 +284,7 @@ export async function writeMetadataBezeichnungenJson(bezeichnungen:mapReader.Bez
     }
 
     writeMetadataJson("bezeichnungen.json", out);
+    return out;
 }
 
 type EigentuemerExport = {
@@ -301,6 +305,7 @@ export async function writeMutterrollenEigentuemer(eigentuemer:mutterrolle.Mutte
         }) as EigentuemerExport;
     }
     writeMetadataJson("eigentuemer.json", out);
+    return out;
 }
 
 type MutterrolleRowExport = {
@@ -334,6 +339,7 @@ export async function writeMutterrollen(gemeinde:gemeindeType.GemeindeId, mutter
         } as MutterrolleExport;
     }
     writeMetadataJson("mutterrollen_"+gemeinde.getId()+".json", out);
+    return out;
 }
 
 type ParzelleBuildingExport = {
@@ -398,6 +404,7 @@ export async function writeMetadataParzellen(gemeinde:gemeindeType.GemeindeId, f
         } as ParzelleExport);
     }
     writeMetadataJson("parzellen_"+gemeinde.getId()+"_"+flur+".json", out);
+    return out;
 }
 
 function mapInfo(gemeinde:gemeindeType.GemeindeId, info:infoReader.Info):InfoExport {
@@ -505,7 +512,7 @@ function createHaeuserbuchIdLocationList(parzellen:mapReader.Parzelle[]):Map<str
 export async function writeMetadataHaeuserbuch(gemeinde:gemeindeType.GemeindeId, parzellen:mapReader.Parzelle[]) {
     const hb = haeuserbuchReader.loadHaeuserbuchByGemeinde(gemeinde)
     if( !hb || hb.streets.length == 0 ) {
-        return
+        return null
     }
 
     const idLocationMap = createHaeuserbuchIdLocationList(parzellen)
@@ -556,6 +563,7 @@ export async function writeMetadataHaeuserbuch(gemeinde:gemeindeType.GemeindeId,
     }
    
     writeMetadataJson("haeuserbuch_"+gemeinde.getId()+".json", out);
+    return out;
 }
 
 function mapHaeuserbuchInfo(hb:haeuserbuchReader.Haeuserbuch, info:haeuserbuchReader.BuildingInfo):HaeuserbuchInfoExport {
@@ -595,4 +603,29 @@ export async function writeMetadataAllParzellen(parzellen:mapReader.Parzelle[]) 
         } as AllParzellenExport);
     }
     writeMetadataJson("allparzellen.json", out);
+    return out;
+}
+
+// Writes the fragment files of one Kreis and the manifest. Files of the known families that are no longer
+// produced are removed; nothing outside out_metadata_kreise/<kreis> is touched.
+export function writeKreisFragments(kreis:string, admin:metadataFragments.LegacyExports['admin'], files:Map<string,string>):{ files:number } {
+    const base = path.resolve(katasterPath, metadataFragments.METADATA_FRAGMENT_FOLDER);
+    const dir = path.resolve(base, kreis);
+    if( path.dirname(dir) !== base ) {
+        throw new Error(`Der Ordner für den Kreis "${kreis}" liegt nicht in ${base}`);
+    }
+    fs.mkdirSync(dir, { recursive: true });
+
+    const bytes = new Map<string,Buffer>();
+    files.forEach((content, name) => bytes.set(name, Buffer.from(content, 'utf8')));
+    const manifest = Buffer.from(metadataFragments.serializeMetadata(metadataFragments.buildFragmentManifest(kreis, admin, bytes)), 'utf8');
+    bytes.set(metadataFragments.FRAGMENT_MANIFEST_FILE, manifest);
+
+    for( const name of fs.readdirSync(dir) ) {
+        if( !bytes.has(name) && metadataFragments.isOwnedFragmentFile(name) ) {
+            fs.rmSync(path.join(dir, name));
+        }
+    }
+    bytes.forEach((content, name) => fs.writeFileSync(path.join(dir, name), content));
+    return { files: bytes.size };
 }

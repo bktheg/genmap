@@ -108,7 +108,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     tileCache.invalidate()
     consola.success('fertig')
 })
-.command('metadata', 'Erzeugt die Metadaten zur Karte (Jsons, Gemeindedefinitionen, Grenzen)', () => {}, async (argv) => {
+.command('metadata', 'Erzeugt die Metadaten zur Karte (Jsons, Gemeindedefinitionen, Grenzen), dazu die Fragmente pro Kreis in out_metadata_kreise', () => {}, async (argv) => {
     setLogLevel(argv.verbose)
     consola.start('Erzeuge Metadaten')
     await mapGenerator.generateMetadata()

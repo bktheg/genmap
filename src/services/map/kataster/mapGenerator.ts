@@ -1,6 +1,7 @@
 import * as mapReader from '#services/map/kataster/mapReader';
 import * as mapWriter from '#services/map/kataster/mapWriter';
 import * as metadataJsonWriter from '#services/map/kataster/metadataJsonWriter';
+import * as metadataFragments from '#kataster/metadataFragments';
 import * as pointCalculator from '#services/map/kataster/pointCalculator'
 import {AbsolutePointDescriptor, PointDescriptor, MultiWayPointDescriptor, PointType} from '#services/map/kataster/pointDescriptors'
 import * as parzellenReader from '#services/map/kataster/parzellenReader'
@@ -163,23 +164,24 @@ export async function generateMetadata() {
     await mapWriter.generateAdminAreas()
     
     consola.start("Schreibe Admin-Metadaten (JSON)");
-    await metadataJsonWriter.writeMetadataAdminJson(gemeindeType.KREISE, gemeindeType.BUERGERMEISTEREIEN, gemeindeType.GEMEINDEN, gemeindeType.FLURE);
+    const adminExport = await metadataJsonWriter.writeMetadataAdminJson(gemeindeType.KREISE, gemeindeType.BUERGERMEISTEREIEN, gemeindeType.GEMEINDEN, gemeindeType.FLURE);
 
     consola.start("Schreibe Bezeichnungen (JSON)");
     const bezeichnungen = await mapReader.readBezeichnungen();
     const strassen = await mapReader.readStrassen();
     const buildings = await mapReader.readImportantBuildings();
-    await metadataJsonWriter.writeMetadataBezeichnungenJson(bezeichnungen,strassen, buildings);
+    const bezeichnungenExport = await metadataJsonWriter.writeMetadataBezeichnungenJson(bezeichnungen,strassen, buildings);
 
     consola.start("Schreibe Mutterrollen (JSON)");
 
     const allMutterrollen:mutterrolle.Mutterrolle[] = [];
+    const perGemeinde:metadataFragments.PerGemeindeExports = { parzellen: [], mutterrollen: new Map(), haeuserbuch: new Map() };
     for( const gemeinde of gemeindeType.GEMEINDEN ) {
         const registry = gemeinde.getFlure().some(flur => flur.isDone()) ? await parzellenReader.readParzellen(gemeinde) : undefined;
         const mutterrollen = await mutterrolle.getAllMutterrollen(gemeinde, registry);
         allMutterrollen.push(...mutterrollen);
         if( mutterrollen.length > 0 ) {
-            await metadataJsonWriter.writeMutterrollen(gemeinde, mutterrollen);
+            perGemeinde.mutterrollen.set(gemeinde.getId(), await metadataJsonWriter.writeMutterrollen(gemeinde, mutterrollen));
         }
         else if( gemeinde.isPartsDone() ) {
             consola.warn("Mutterrolle für Gemeinde "+gemeinde.getId()+" erwartet, aber keine Daten vorhanden. Überspringe.");
@@ -189,7 +191,7 @@ export async function generateMetadata() {
     consola.start("Schreibe alle Eigentümer (JSON)");
     const eigentuemer = mutterrolle.mergeEigentuemer(await mutterrolle.getAllEigentuemer(), allMutterrollen);
     checkEigentuemerComplete(eigentuemer);
-    await metadataJsonWriter.writeMutterrollenEigentuemer(eigentuemer);
+    const eigentuemerExport = await metadataJsonWriter.writeMutterrollenEigentuemer(eigentuemer);
 
     const allParzellen:mapReader.Parzelle[] = []
     consola.start("Schreibe Parzellen pro Gemeinde (JSON)");
@@ -203,7 +205,7 @@ export async function generateMetadata() {
             if( flur.isDone() ) {
                 const parzellen = await mapReader.readParzellen(gemeinde, flur.getId(), registry);
                 allParzellen.push(...parzellen)
-                await metadataJsonWriter.writeMetadataParzellen(gemeinde, flur.getId(), parzellen, ownerNames);
+                perGemeinde.parzellen.push({ gemeinde: gemeinde.getId(), flur: flur.getId(), data: await metadataJsonWriter.writeMetadataParzellen(gemeinde, flur.getId(), parzellen, ownerNames) });
             }
         }
     }
@@ -211,12 +213,40 @@ export async function generateMetadata() {
     consola.start("Schreibe Häuserbücher pro Gemeinde (JSON)");
     for( const gemeinde of gemeindeType.GEMEINDEN ) {
         if( gemeinde.isPartsDone() ) {
-            await metadataJsonWriter.writeMetadataHaeuserbuch(gemeinde, allParzellen)
+            const haeuserbuch = await metadataJsonWriter.writeMetadataHaeuserbuch(gemeinde, allParzellen)
+            if( haeuserbuch != null ) {
+                perGemeinde.haeuserbuch.set(gemeinde.getId(), haeuserbuch)
+            }
         }
     }
 
     consola.start("Schreibe alle Parzellen (JSON)");
-    await metadataJsonWriter.writeMetadataAllParzellen(allParzellen)
+    const allParzellenExport = await metadataJsonWriter.writeMetadataAllParzellen(allParzellen)
+
+    // After all legacy files, so that a failure here cannot damage out_metadata
+    writeMetadataFragments({ admin: adminExport, allparzellen: allParzellenExport, eigentuemer: eigentuemerExport, bezeichnungen: bezeichnungenExport }, perGemeinde)
+}
+
+function writeMetadataFragments(legacy:metadataFragments.LegacyExports, perGemeinde:metadataFragments.PerGemeindeExports):void {
+    consola.start("Schreibe Metadaten-Fragmente pro Kreis")
+    const kreisOfGemeinde = (id:string) => gemeindeType.forId(id)?.getParent().getKreis().getId()
+    let kreise = 0
+    let files = 0
+    for( const kreis of metadataFragments.kreisIdsOf(legacy.admin) ) {
+        const admin = metadataFragments.splitAdminByKreis(legacy.admin, kreis)
+        if( admin.g.every(g => g.bb == null) ) {
+            consola.warn(`Kreis ${kreis}: keine Daten in der lokalen Datenbank, es werden keine Fragmente geschrieben.`)
+            continue
+        }
+        const missing = metadataFragments.gemeindenWithoutBox(admin)
+        if( missing.length > 0 ) {
+            consola.warn(`Kreis ${kreis}: Gemeinden ohne Flächen in der lokalen Datenbank (ohne Umring im Fragment): ${missing.join(', ')}`)
+        }
+        const written = metadataJsonWriter.writeKreisFragments(kreis, admin, metadataFragments.buildKreisFiles(kreis, legacy, perGemeinde, kreisOfGemeinde))
+        kreise++
+        files += written.files
+    }
+    consola.success(`Fragmente für ${kreise} Kreis(e) geschrieben, ${files} Dateien in ${metadataFragments.METADATA_FRAGMENT_FOLDER}`)
 }
 
 function checkEigentuemerComplete(eigentuemer:mutterrolle.Mutterrolle[]):void {

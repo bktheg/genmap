@@ -42,7 +42,7 @@
 # - Epic order is 1 -> 2 -> 3 -> 4 (Epic 4 reuses id-clash detection and conditional writes of Epic 3); Story 4.1 may start any time
 
 generated: 2026-11-27
-last_updated: 2026-12-09
+last_updated: 2026-12-25
 project: genmap
 project_key: NOKEY
 tracking_system: file-system
@@ -75,7 +75,7 @@ development_status:
   epic-3-retrospective: optional
   epic-4: in-progress
   4-1-design-the-target-metadata-format-with-the-frontend: done
-  4-2-per-kreis-metadata-fragments: backlog
+  4-2-per-kreis-metadata-fragments: in-progress
   4-3-assemble-the-global-metadata-files-from-fragments: backlog
   4-4-publish-fragments-and-assembled-files-with-delta-upload: backlog
   4-5-old-and-new-format-side-by-side-until-the-frontend-has-switched: backlog
