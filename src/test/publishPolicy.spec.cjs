@@ -15,7 +15,8 @@ describe('publishPolicy', function () {
                 { Sid: 'MetadatenSchreiben', Effect: 'Allow', Action: ['s3:GetObject', 's3:PutObject'], Resource: [
                     'arn:aws:s3:::b/admin.json', 'arn:aws:s3:::b/allparzellen.json', 'arn:aws:s3:::b/eigentuemer.json', 'arn:aws:s3:::b/bezeichnungen.json',
                     'arn:aws:s3:::b/parzellen_*', 'arn:aws:s3:::b/mutterrollen_*', 'arn:aws:s3:::b/haeuserbuch_*'] },
-                { Sid: 'AuflistenNurInDenBenutztenOrdnern', Effect: 'Allow', Action: 's3:ListBucket', Resource: 'arn:aws:s3:::b', Condition: { StringLike: { 's3:prefix': ['tilesets/kataster1826/*', 'manifests/*'] } } },
+                { Sid: 'MetadatenFragmenteLesen', Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::b/metadata/*' },
+                { Sid: 'AuflistenNurInDenBenutztenOrdnern', Effect: 'Allow', Action: 's3:ListBucket', Resource: 'arn:aws:s3:::b', Condition: { StringLike: { 's3:prefix': ['tilesets/kataster1826/*', 'manifests/*', 'metadata/*'] } } },
                 { Sid: 'AuslieferungAuffrischen', Effect: 'Allow', Action: 'cloudfront:CreateInvalidation', Resource: 'arn:aws:cloudfront::<ACCOUNT_ID>:distribution/D1' }
             ]
         });

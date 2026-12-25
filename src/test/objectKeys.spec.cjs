@@ -9,6 +9,9 @@ describe('objectKeys', function () {
         expect(keys.manifestKey('dortmund')).to.equal('manifests/dortmund/manifest.json');
         expect(keys.tileKey('14/8530/5451')).to.equal('tilesets/kataster1826/14/8530/5451.pbf');
         expect(keys.metadataKey('admin.json')).to.equal('admin.json');
+        expect(keys.METADATA_PREFIX).to.equal('metadata/');
+        expect(keys.METADATA_INDEX_KEY).to.equal('metadata/index.json');
+        expect(keys.fragmentKey('dortmund', 'admin.json')).to.equal('metadata/dortmund/admin.json');
     });
 });
 

@@ -1,6 +1,8 @@
 export const TILESET_PREFIX = 'tilesets/kataster1826/'
 export const MANIFEST_PREFIX = 'manifests/'
 export const TILEJSON_KEY = TILESET_PREFIX + 'tilejson.json'
+export const METADATA_PREFIX = 'metadata/'
+export const METADATA_INDEX_KEY = METADATA_PREFIX + 'index.json'
 
 export function manifestKey(kreis:string):string {
     return MANIFEST_PREFIX + kreis + '/manifest.json'
@@ -14,6 +16,11 @@ export function tileKey(tile:string):string {
 // Metadata files live at the bucket root under their own file name (the keys the frontend requests).
 export function metadataKey(fileName:string):string {
     return fileName
+}
+
+// Per-Kreis metadata fragment: metadata/<kreis>/<name> (docs/metadata-format-v2.md)
+export function fragmentKey(kreis:string, name:string):string {
+    return METADATA_PREFIX + kreis + '/' + name
 }
 
 // Inverse of tileKey: "tilesets/kataster1826/z/x/y.pbf" -> "z/x/y", null for every other key.

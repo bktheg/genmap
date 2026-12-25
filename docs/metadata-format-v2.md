@@ -245,6 +245,17 @@ Numbered so they can be copied into an issue. All refer to HEAD `5ebe01d`.
 
 `files` lists every file of the Kreis directory except the manifest (keys in code unit order, SHA-256 of the written bytes); `gemeinden[].bbox` is `[minLng, minLat, maxLng, maxLat]`, sorted by id. The fragment `admin.json` writes `bb` (Gemeinde) and `box` (Flur) directly as two points `[[minLng,minLat],[maxLng,maxLat]]` (D3). Consequence for 4.3: the legacy five-point ring cannot be restored from fragments, so the regression anchor for the assembled legacy `admin.json` can only be semantic (equal after normalising `bb`/`box` to min/max and sorting), not byte-identical. Fragment orders are code unit orders (never `localeCompare`) and differ from the legacy order on purpose.
 
+### Assembly (Story 4.3)
+
+`genmap metadata-assemble [--source local|public] [--format legacy|v2|both] [--out <folder>]` reads the fragments (`--source local`: `KATASTER_PATH/out_metadata_kreise`, `--source public`: `metadata/<kreis>/` in the public store, read only) and writes the assembled files into a local folder (default `KATASTER_PATH/out_metadata_assembled`, the files under their bucket keys). It needs no database and uploads nothing.
+
+- **Verified reads:** `manifest.json` is read first; every other file is checked against its SHA-256 in the manifest. A mismatch (half-uploaded publication, damaged object) aborts, nothing is assembled from unverified bytes. A Kreis folder without manifest is skipped with a warning.
+- **Id clash:** a Gemeinde, Bürgermeisterei or Kreis id in two Kreise aborts and names the id and the Kreise (a Gemeinde never moves between Kreise, D5).
+- **`v2`:** `metadata/index.json` = `{ "k", "b", "g", "f", "s" }`, the union of the Kreis `admin.json` fragments plus `s` = `[ { "k": "<kreis>", "p": "metadata/<kreis>/", "h": "<sha256 of the Kreis admin.json from its manifest>" } ]` sorted by `k`.
+- **`legacy`:** `admin.json` (without `s`), `allparzellen.json`, `eigentuemer.json`, `bezeichnungen.json`, all in code unit order. `bb` and `box` stay two-point boxes: the five-point ring of the old files cannot be restored (D3), the frontend reads both forms.
+- **Regression anchor (semantic, not byte-equal):** with all Kreise, `legacy` equals the files of `genmap metadata` after normalising `bb`/`box` of the old `admin.json` to the min/max box (`toTwoPointBox`), keeping only Gemeinden with local data and sorting everything by code unit (`metadataFragments.splitAdminByKreis`, `slice*`). The old `localeCompare` order is deliberately not reproduced. Manual run: `genmap metadata`, then `genmap metadata-assemble --format legacy --out <folder>` and compare with `out_metadata` after that normalisation (the spec `metadataAssemble.spec.cjs` holds the same comparison on a fixture).
+- The result depends only on the fragment bytes: the same input gives the same bytes on every machine and in any read order.
+
 ---
 
 ## 9. Decision

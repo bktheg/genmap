@@ -1,5 +1,5 @@
 # generated: 2026-11-27
-# last_updated: 2026-12-09
+# last_updated: 2026-12-25
 # project: genmap
 # project_key: NOKEY
 # tracking_system: file-system
@@ -76,7 +76,7 @@ development_status:
   epic-4: in-progress
   4-1-design-the-target-metadata-format-with-the-frontend: done
   4-2-per-kreis-metadata-fragments: done
-  4-3-assemble-the-global-metadata-files-from-fragments: backlog
+  4-3-assemble-the-global-metadata-files-from-fragments: done
   4-4-publish-fragments-and-assembled-files-with-delta-upload: backlog
   4-5-old-and-new-format-side-by-side-until-the-frontend-has-switched: backlog
   epic-4-retrospective: optional

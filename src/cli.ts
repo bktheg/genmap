@@ -25,6 +25,9 @@ import * as dryRun from '#services/publish/merge/dryRun'
 import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import * as publishRun from '#services/publish/merge/publishRun'
 import * as metadataRun from '#services/publish/merge/metadataRun'
+import * as metadataAssemble from '#services/publish/merge/metadataAssemble'
+import * as fragmentSource from '#services/publish/merge/fragmentSource'
+import * as assembleRun from '#services/publish/merge/assembleRun'
 import * as tilejsonRun from '#services/publish/merge/tilejsonRun'
 import * as tilejsonPlan from '#services/publish/merge/tilejsonPlan'
 import * as siteCheck from '#services/publish/merge/siteCheck'
@@ -115,6 +118,64 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     await tileTables.rebuildTileTables(null)
     tileCache.invalidate()
     consola.success('fertig')
+})
+.command('metadata-assemble', 'Setzt die globalen Metadaten aus den Fragmenten der Kreise zusammen und schreibt sie in einen lokalen Ordner, liest nur und lädt nichts hoch', (yargs) => {
+    return yargs
+        .option('source', {
+            type: 'string',
+            choices: ['local', 'public'],
+            default: 'local',
+            description: 'Woher die Fragmente kommen: local = KATASTER_PATH/out_metadata_kreise, public = der öffentliche Speicher (nur lesen)'
+        })
+        .option('format', {
+            type: 'string',
+            choices: ['legacy', 'v2', 'both'],
+            default: 'both',
+            description: 'legacy = die vier globalen Dateien, v2 = metadata/index.json, both = alle'
+        })
+        .option('out', {
+            type: 'string',
+            description: 'Zielordner (Standard: KATASTER_PATH/out_metadata_assembled)'
+        })
+}, async (argv) => {
+    setLogLevel(argv.verbose)
+    try {
+        for( const option of ['source', 'format', 'out'] ) {
+            if( Array.isArray(argv[option]) ) {
+                throw new Error(`Die Option --${option} darf nur einmal angegeben werden.`)
+            }
+        }
+        const format = argv.format as metadataAssemble.AssembleFormat
+        const outDir = assembleRun.resolveOutDir(argv.out as string, process.env.KATASTER_PATH)
+        consola.start(`Setze die globalen Metadaten zusammen (Quelle: ${argv.source === 'public' ? 'öffentlicher Speicher' : 'lokal'}, Format: ${format})`)
+        let result:assembleRun.AssembleResult
+        if( argv.source === 'public' ) {
+            warnAboutOverriddenVariables()
+            const store = s3Client.getStore()
+            try {
+                result = await assembleRun.assembleToFolder(fragmentSource.publicSource(store), format, outDir)
+            }
+            finally {
+                s3Client.destroyStore()
+            }
+        }
+        else {
+            const dir = assembleRun.localFragmentDir(process.env.KATASTER_PATH)
+            result = await assembleRun.assembleToFolder(fragmentSource.localSource(dir), format, outDir)
+            consola.warn(`Es wurden nur die lokal vorhandenen Kreise verwendet (${result.kreise.join(', ')}). Fehlen Kreise anderer Mitwirkender, ist das Ergebnis unvollständig; alle veröffentlichten Kreise gibt es mit --source public.`)
+        }
+        result.removed.forEach(key => consola.info(`Alte Datei entfernt: ${key}`))
+        consola.success(`${result.written.length} Datei(en) aus ${result.kreise.length} Kreis(en) nach ${outDir} geschrieben.`)
+        if( result.skipped.length > 0 ) {
+            consola.error(`Das Ergebnis ist unvollständig: ${result.skipped.length} Kreis(e) bzw. Ordner wurden übersprungen (${result.skipped.join(', ')}), weil keine manifest.json vorliegt oder der Name kein gültiger Kreis ist. Bitte die Fragmente dieser Kreise vollständig veröffentlichen und den Befehl wiederholen.`)
+            process.exitCode = 1
+        }
+    }
+    catch( e ) {
+        consola.error(e instanceof Error ? e.message : String(e))
+        consola.debug(e)
+        process.exitCode = 1
+    }
 })
 .command('validate', 'Erzeugt die Metadaten zur Karte (Jsons, Gemeindedefinitionen, Grenzen)', () => {}, async (argv) => {
     setLogLevel(argv.verbose)

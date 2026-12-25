@@ -68,11 +68,17 @@ export function buildPolicy(input:PolicyInput):any {
                 ]
             },
             {
+                Sid: 'MetadatenFragmenteLesen',
+                Effect: 'Allow',
+                Action: 's3:GetObject',
+                Resource: arn + '/metadata/*'
+            },
+            {
                 Sid: 'AuflistenNurInDenBenutztenOrdnern',
                 Effect: 'Allow',
                 Action: 's3:ListBucket',
                 Resource: arn,
-                Condition: { StringLike: { 's3:prefix': ['tilesets/kataster1826/*', 'manifests/*'] } }
+                Condition: { StringLike: { 's3:prefix': ['tilesets/kataster1826/*', 'manifests/*', 'metadata/*'] } }
             },
             {
                 Sid: 'AuslieferungAuffrischen',
