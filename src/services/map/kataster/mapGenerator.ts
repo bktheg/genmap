@@ -2,6 +2,7 @@ import * as mapReader from '#services/map/kataster/mapReader';
 import * as mapWriter from '#services/map/kataster/mapWriter';
 import * as metadataJsonWriter from '#services/map/kataster/metadataJsonWriter';
 import * as metadataFragments from '#kataster/metadataFragments';
+import * as kreisFragmentWriter from '#kataster/kreisFragmentWriter';
 import * as pointCalculator from '#services/map/kataster/pointCalculator'
 import {AbsolutePointDescriptor, PointDescriptor, MultiWayPointDescriptor, PointType} from '#services/map/kataster/pointDescriptors'
 import * as parzellenReader from '#services/map/kataster/parzellenReader'
@@ -224,7 +225,13 @@ export async function generateMetadata() {
     const allParzellenExport = await metadataJsonWriter.writeMetadataAllParzellen(allParzellen)
 
     // After all legacy files, so that a failure here cannot damage out_metadata
-    writeMetadataFragments({ admin: adminExport, allparzellen: allParzellenExport, eigentuemer: eigentuemerExport, bezeichnungen: bezeichnungenExport }, perGemeinde)
+    try {
+        writeMetadataFragments({ admin: adminExport, allparzellen: allParzellenExport, eigentuemer: eigentuemerExport, bezeichnungen: bezeichnungenExport }, perGemeinde)
+    }
+    catch( e ) {
+        consola.error("Die Metadaten-Fragmente konnten nicht geschrieben werden; out_metadata ist vollständig geschrieben.")
+        throw e
+    }
 }
 
 function writeMetadataFragments(legacy:metadataFragments.LegacyExports, perGemeinde:metadataFragments.PerGemeindeExports):void {
@@ -242,7 +249,7 @@ function writeMetadataFragments(legacy:metadataFragments.LegacyExports, perGemei
         if( missing.length > 0 ) {
             consola.warn(`Kreis ${kreis}: Gemeinden ohne Daten in der lokalen Datenbank werden nicht exportiert: ${missing.join(', ')}`)
         }
-        const result = metadataJsonWriter.writeKreisFragments(kreis, admin, metadataFragments.buildKreisFiles(kreis, legacy, perGemeinde))
+        const result = kreisFragmentWriter.writeKreisFragments(process.env.KATASTER_PATH, kreis, admin, metadataFragments.buildKreisFiles(kreis, legacy, perGemeinde))
         written.add(kreis)
         kreise++
         files += result.files
@@ -250,7 +257,7 @@ function writeMetadataFragments(legacy:metadataFragments.LegacyExports, perGemei
     // A Kreis that is no longer written must not leave an old directory and manifest behind
     for( const kreis of gemeindeType.KREISE ) {
         if( !written.has(kreis.getId()) ) {
-            metadataJsonWriter.removeKreisFragments(kreis.getId())
+            kreisFragmentWriter.removeKreisFragments(process.env.KATASTER_PATH, kreis.getId())
         }
     }
     consola.success(`Fragmente für ${kreise} Kreis(e) geschrieben, ${files} Dateien in ${metadataFragments.METADATA_FRAGMENT_FOLDER}`)

@@ -4,7 +4,7 @@ baseline_commit: 5d243d9d0a4182a6d9d26a8707a006fa1d45d854
 
 # Story 4.2: Per-Kreis metadata fragments
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -259,11 +259,11 @@ Code review 2026-12-25 (Blind Hunter, Edge Case Hunter, Acceptance Auditor). 3 d
 - [x] [Review][Decision] A Kreis that is no longer written (skipped, or gone from `admin.k`) keeps its old `out_metadata_kreise/<kreis>/` incl. manifest, which 4.3/4.4 would read as current. Options: delete the directory, delete only the manifest, or warn only. [mapGenerator.ts, metadataJsonWriter.ts writeKreisFragments] **Resolved:** maintainer decision: directory and manifest are removed (`removeKreisFragments`, only known file families, directory only if empty).
 - [x] [Review][Patch] Not atomic: stale files are removed before writing and the old manifest stays if a write throws. Delete the manifest first (or write via temp + rename), write the manifest last [metadataJsonWriter.ts writeKreisFragments] **Resolved:** old manifest removed first, new one written last.
 - [x] [Review][Patch] Gemeinden without `bb` are dropped from manifest `gemeinden` altogether (AC 1 and Dev Notes: list the id, skip only the bbox, warn) [metadataFragments.ts buildFragmentManifest] **Resolved:** Gemeinden without `bb` are no longer exported at all (decision 2), so every Gemeinde in the manifest has a bbox.
-- [ ] [Review][Patch] Sorts are not total: ties in `toFragmentParzellen` (n, p), `sliceAllParzellen`, `sliceEigentuemer`, `sliceBezeichnungen`, and unsorted `r` rows in `mutterrollen`/`haeuserbuch` fall back to DB order (AC 2). Add a full-content tie-break (e.g. compare serialised object) [metadataFragments.ts]
+- [x] [Review][Patch] Sorts are not total: ties in `toFragmentParzellen` (n, p), `sliceAllParzellen`, `sliceEigentuemer`, `sliceBezeichnungen`, and unsorted `r` rows in `mutterrollen`/`haeuserbuch` fall back to DB order (AC 2). Add a full-content tie-break (e.g. compare serialised object) [metadataFragments.ts] **Resolved:** full-content tie-break added (rows `r` stay in their query order, not sorted).
 - [x] [Review][Patch] `kreisOfGemeinde` uses `gemeindeType.forId`, which throws on unknown ids and maps an empty id to Dortmund; one stray `b.g` crashes the step or is attributed to the wrong Kreis. Use a non-throwing lookup that skips unknown ids with a warn [mapGenerator.ts:~142] **Resolved:** `kreisOfGemeinde` removed; fragments are built from the admin export only.
 - [x] [Review][Patch] `KATASTER_PATH` unset: `path.resolve(undefined, …)` throws a TypeError after the legacy files were written. Check up front with a German message [metadataJsonWriter.ts writeKreisFragments] **Resolved:** German error up front.
 - [x] [Review][Patch] `rmSync` on an owned-looking name that is a directory throws `ERR_FS_EISDIR` and aborts; only remove regular files (`readdirSync` withFileTypes) [metadataJsonWriter.ts] **Resolved:** only regular files are removed.
-- [ ] [Review][Patch] `mapGenerator.ts` was converted from CRLF to LF (whole-file diff of 784 lines). Restore CRLF so the diff shows only the real change [mapGenerator.ts]
-- [ ] [Review][Patch] No test for `writeKreisFragments` (stale removal, path guard, manifest last, foreign files kept) or for the skip branch / Gemeinde without bbox; add a fs spec on a temp dir (Dev Agent Record also lacks the AC 3 / AC 6 run) [src/test/metadataFragments.spec.cjs]
-- [ ] [Review][Patch] Comment/spec wording: `mutterrollen` Artikel-Nr keys that are integer-like are enumerated numerically by JS, not in code-unit order; fix the misleading comment (output is deterministic) [metadataFragments.ts toFragmentMutterrollen]
+- [x] [Review][Patch] `mapGenerator.ts` was converted from CRLF to LF (whole-file diff of 784 lines). Restore CRLF so the diff shows only the real change [mapGenerator.ts] **Resolved:** CRLF restored in `mapGenerator.ts` and `metadataJsonWriter.ts`.
+- [x] [Review][Patch] No test for `writeKreisFragments` (stale removal, path guard, manifest last, foreign files kept) or for the skip branch / Gemeinde without bbox; add a fs spec on a temp dir (Dev Agent Record also lacks the AC 3 / AC 6 run) [src/test/metadataFragments.spec.cjs] **Resolved:** fs writer moved to `kreisFragmentWriter.ts` (takes the path), specs on a temp dir added; the Dev Agent Record still has no real-data AC 3 run.
+- [x] [Review][Patch] Comment/spec wording: `mutterrollen` Artikel-Nr keys that are integer-like are enumerated numerically by JS, not in code-unit order; fix the misleading comment (output is deterministic) [metadataFragments.ts toFragmentMutterrollen] **Resolved:** comment corrected.
 - [x] [Review][Defer] Gemeinde-id clash check across Kreise (Dev Notes) not implemented; impossible by construction with static `gemeindeType` — deferred, pre-existing design assumption

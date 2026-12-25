@@ -1,6 +1,10 @@
 var expect = require('chai').expect;
 var fx = require('./support/publishFixtures.cjs');
 var f;
+var w;
+var fs = require('fs');
+var os = require('os');
+var path = require('path');
 
 var ring = function (x0, y0, x1, y1) { return [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]; };
 
@@ -52,6 +56,7 @@ function perGemeinde() {
 describe('metadataFragments', function () {
     before(async function () {
         f = await fx.loadDist('services/map/kataster/metadataFragments.js');
+        w = await fx.loadDist('services/map/kataster/kreisFragmentWriter.js');
     });
 
     it('should reduce a ring to two points', function () {
@@ -151,5 +156,50 @@ describe('metadataFragments', function () {
     it('should only own known file families', function () {
         ['admin.json', 'manifest.json', 'parzellen_a_1.json', 'mutterrollen_a.json', 'haeuserbuch_a.json'].forEach(function (n) { expect(f.isOwnedFragmentFile(n), n).to.equal(true); });
         ['notes.txt', 'foo.json', 'sub'].forEach(function (n) { expect(f.isOwnedFragmentFile(n), n).to.equal(false); });
+    });
+    it('should order equal keys by content, not by input order', function () {
+        var rows = [{ n: '1', p: [1, 1], e: 'B' }, { n: '1', p: [1, 1], e: 'A' }];
+        var a = f.toFragmentParzellen(rows);
+        var b = f.toFragmentParzellen(rows.slice().reverse());
+        expect(f.serializeMetadata(a)).to.equal(f.serializeMetadata(b));
+    });
+
+    describe('kreisFragmentWriter', function () {
+        var root;
+        beforeEach(function () { root = fs.mkdtempSync(path.join(os.tmpdir(), 'frag-')); });
+        afterEach(function () { fs.rmSync(root, { recursive: true, force: true }); });
+
+        it('should write files and the manifest last, remove stale owned files and keep foreign ones', function () {
+            var admin = f.splitAdminByKreis(legacy().admin, 'k1');
+            var dir = path.join(root, 'out_metadata_kreise', 'k1');
+            w.writeKreisFragments(root, 'k1', admin, new Map([['admin.json', 'a'], ['parzellen_zeta_2.json', 'b']]));
+            fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine');
+            fs.mkdirSync(path.join(dir, 'parzellen_dir.json'));
+            var res = w.writeKreisFragments(root, 'k1', admin, new Map([['admin.json', 'a']]));
+            expect(res.files).to.equal(2);
+            expect(fs.readdirSync(dir).sort()).to.deep.equal(['admin.json', 'manifest.json', 'notes.txt', 'parzellen_dir.json']);
+            var m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+            expect(Object.keys(m.files)).to.deep.equal(['admin.json']);
+        });
+
+        it('should reject a Kreis id that leaves the folder and an unset path', function () {
+            var admin = f.splitAdminByKreis(legacy().admin, 'k1');
+            expect(function () { w.writeKreisFragments(root, '../x', admin, new Map()); }).to.throw();
+            expect(function () { w.writeKreisFragments(root, '', admin, new Map()); }).to.throw();
+            expect(function () { w.writeKreisFragments(undefined, 'k1', admin, new Map()); }).to.throw('KATASTER_PATH');
+        });
+
+        it('should remove the manifest and the directory of a Kreis without fragments', function () {
+            var admin = f.splitAdminByKreis(legacy().admin, 'k1');
+            var dir = path.join(root, 'out_metadata_kreise', 'k1');
+            w.writeKreisFragments(root, 'k1', admin, new Map([['admin.json', 'a']]));
+            expect(w.removeKreisFragments(root, 'k1')).to.equal(true);
+            expect(fs.existsSync(dir)).to.equal(false);
+            expect(w.removeKreisFragments(root, 'k1')).to.equal(false);
+            w.writeKreisFragments(root, 'k1', admin, new Map([['admin.json', 'a']]));
+            fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine');
+            w.removeKreisFragments(root, 'k1');
+            expect(fs.readdirSync(dir)).to.deep.equal(['notes.txt']);
+        });
     });
 });

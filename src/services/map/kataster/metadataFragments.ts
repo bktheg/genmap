@@ -50,6 +50,11 @@ function cmpNullableNumberLast(a:number, b:number):number {
     return cmpNumber(a, b)
 }
 
+// Last tie-break of every sort: the serialised content, so equal keys never depend on the input order
+function cmpContent(a:any, b:any):number {
+    return compare(serializeMetadata(a), serializeMetadata(b))
+}
+
 function str(v:any):string {
     return v == null ? '' : String(v)
 }
@@ -95,7 +100,7 @@ export function sliceAllParzellen(all:LegacyExports['allparzellen'], gemeinden:S
     for( const g of Object.keys(all).filter(g => gemeinden.has(g)).sort(compare) ) {
         out[g] = {}
         for( const flur of Object.keys(all[g]).sort((a, b) => cmpNumber(Number(a), Number(b)) || compare(a, b)) ) {
-            out[g][flur] = all[g][flur].slice().sort((a, b) => compare(str(a.n), str(b.n)) || compare(str(a.a), str(b.a)) || cmpPosition(a.p, b.p))
+            out[g][flur] = all[g][flur].slice().sort((a, b) => compare(str(a.n), str(b.n)) || compare(str(a.a), str(b.a)) || cmpPosition(a.p, b.p) || cmpContent(a, b))
         }
     }
     return out
@@ -104,7 +109,7 @@ export function sliceAllParzellen(all:LegacyExports['allparzellen'], gemeinden:S
 export function sliceEigentuemer(all:LegacyExports['eigentuemer'], gemeinden:Set<string>):LegacyExports['eigentuemer'] {
     const out = {}
     for( const g of Object.keys(all).filter(g => gemeinden.has(g)).sort(compare) ) {
-        out[g] = all[g].slice().sort((a, b) => compare(str(a.id), str(b.id)) || compare(str(a.n), str(b.n)))
+        out[g] = all[g].slice().sort((a, b) => compare(str(a.id), str(b.id)) || compare(str(a.n), str(b.n)) || cmpContent(a, b))
     }
     return out
 }
@@ -115,10 +120,12 @@ export function sliceBezeichnungen(all:any[], gemeinden:Set<string>):any[] {
         || cmpNullableNumberLast(a.f, b.f)
         || compare(str(a.n), str(b.n))
         || cmpNumber(a.t, b.t)
-        || cmpPosition(a.l, b.l))
+        || cmpPosition(a.l, b.l)
+        || cmpContent(a, b))
 }
 
-// v2: no "u" (subareas) per owner
+// v2: no "u" (subareas) per owner. The keys are inserted in code unit order, but JavaScript enumerates integer-like
+// keys (Artikel-Nr "1", "2", "10") in ascending numeric order; the result is deterministic either way.
 export function toFragmentMutterrollen(mutterrollen:{ [artikelNr:string]:any }):{ [artikelNr:string]:any } {
     const out = {}
     for( const nr of Object.keys(mutterrollen).sort(compare) ) {
@@ -140,7 +147,7 @@ export function toFragmentParzellen(parzellen:any[]):any[] {
             out[key] = key == 'b' && v != null ? v.map(e => ({ b: e.b, n: e.n })) : v
         }
         return out
-    }).sort((a, b) => compare(str(a.n), str(b.n)) || cmpPosition(a.p, b.p))
+    }).sort((a, b) => compare(str(a.n), str(b.n)) || cmpPosition(a.p, b.p) || cmpContent(a, b))
 }
 
 export function parzellenFileName(gemeinde:string, flur:number):string {
