@@ -229,22 +229,29 @@ export async function generateMetadata() {
 
 function writeMetadataFragments(legacy:metadataFragments.LegacyExports, perGemeinde:metadataFragments.PerGemeindeExports):void {
     consola.start("Schreibe Metadaten-Fragmente pro Kreis")
-    const kreisOfGemeinde = (id:string) => gemeindeType.forId(id)?.getParent().getKreis().getId()
     let kreise = 0
     let files = 0
+    const written = new Set<string>()
     for( const kreis of metadataFragments.kreisIdsOf(legacy.admin) ) {
         const admin = metadataFragments.splitAdminByKreis(legacy.admin, kreis)
-        if( admin.g.every(g => g.bb == null) ) {
+        if( admin.g.length == 0 ) {
             consola.warn(`Kreis ${kreis}: keine Daten in der lokalen Datenbank, es werden keine Fragmente geschrieben.`)
             continue
         }
-        const missing = metadataFragments.gemeindenWithoutBox(admin)
+        const missing = metadataFragments.gemeindenWithoutBox(legacy.admin, kreis)
         if( missing.length > 0 ) {
-            consola.warn(`Kreis ${kreis}: Gemeinden ohne Flächen in der lokalen Datenbank (ohne Umring im Fragment): ${missing.join(', ')}`)
+            consola.warn(`Kreis ${kreis}: Gemeinden ohne Daten in der lokalen Datenbank werden nicht exportiert: ${missing.join(', ')}`)
         }
-        const written = metadataJsonWriter.writeKreisFragments(kreis, admin, metadataFragments.buildKreisFiles(kreis, legacy, perGemeinde, kreisOfGemeinde))
+        const result = metadataJsonWriter.writeKreisFragments(kreis, admin, metadataFragments.buildKreisFiles(kreis, legacy, perGemeinde))
+        written.add(kreis)
         kreise++
-        files += written.files
+        files += result.files
+    }
+    // A Kreis that is no longer written must not leave an old directory and manifest behind
+    for( const kreis of gemeindeType.KREISE ) {
+        if( !written.has(kreis.getId()) ) {
+            metadataJsonWriter.removeKreisFragments(kreis.getId())
+        }
     }
     consola.success(`Fragmente für ${kreise} Kreis(e) geschrieben, ${files} Dateien in ${metadataFragments.METADATA_FRAGMENT_FOLDER}`)
 }

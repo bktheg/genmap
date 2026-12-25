@@ -49,8 +49,6 @@ function perGemeinde() {
     };
 }
 
-var kreisOf = function (id) { return { zeta: 'k1', 'ärger': 'k1', xx: 'k2' }[id]; };
-
 describe('metadataFragments', function () {
     before(async function () {
         f = await fx.loadDist('services/map/kataster/metadataFragments.js');
@@ -79,27 +77,40 @@ describe('metadataFragments', function () {
         var p = perGemeinde();
         var q = perGemeinde();
         q.parzellen.reverse();
-        var a = f.buildKreisFiles('k1', l, p, kreisOf);
-        var b = f.buildKreisFiles('k1', r, q, kreisOf);
+        var a = f.buildKreisFiles('k1', l, p);
+        var b = f.buildKreisFiles('k1', r, q);
         expect([...a.keys()].sort()).to.deep.equal([...b.keys()].sort());
         a.forEach(function (v, k) { expect(b.get(k), k).to.equal(v); });
     });
 
     it('should only contain the Gemeinden of the Kreis', function () {
-        var files = f.buildKreisFiles('k1', legacy(), perGemeinde(), kreisOf);
+        var files = f.buildKreisFiles('k1', legacy(), perGemeinde());
         expect([...files.keys()].sort()).to.deep.equal(['admin.json', 'allparzellen.json', 'bezeichnungen.json', 'eigentuemer.json', 'haeuserbuch_zeta.json', 'mutterrollen_zeta.json', 'parzellen_zeta_2.json']);
         expect(Object.keys(JSON.parse(files.get('allparzellen.json')))).to.deep.equal(['zeta', 'ärger']);
         expect(JSON.parse(files.get('bezeichnungen.json')).map(function (b) { return [b.n, b.f === undefined ? null : b.f]; })).to.deep.equal([['a', 3], ['b', 3], ['b', null]]);
     });
 
     it('should order allparzellen by Flur number and parcel', function () {
-        var all = JSON.parse(f.buildKreisFiles('k1', legacy(), perGemeinde(), kreisOf).get('allparzellen.json'));
+        var all = JSON.parse(f.buildKreisFiles('k1', legacy(), perGemeinde()).get('allparzellen.json'));
         expect(Object.keys(all.zeta)).to.deep.equal(['2', '10']);
         expect(all.zeta[10].map(function (p) { return p.n; })).to.deep.equal(['10', '2']);
     });
 
+    it('should not export a Gemeinde without local data and drop its Buergermeisterei', function () {
+        var l = legacy();
+        l.admin.g.find(function (g) { return g.i == 'ärger'; }).bb = undefined;
+        var a = f.splitAdminByKreis(l.admin, 'k1');
+        expect(a.g.map(function (e) { return e.i; })).to.deep.equal(['zeta']);
+        expect(a.b.map(function (e) { return e.i; })).to.deep.equal(['bz']);
+        expect(f.gemeindenWithoutBox(l.admin, 'k1')).to.deep.equal(['ärger']);
+        var files = f.buildKreisFiles('k1', l, perGemeinde());
+        expect(Object.keys(JSON.parse(files.get('allparzellen.json')))).to.deep.equal(['zeta']);
+        l.admin.g.find(function (g) { return g.i == 'zeta'; }).bb = undefined;
+        expect(f.splitAdminByKreis(l.admin, 'k1').g).to.deep.equal([]);
+    });
+
     it('should apply the v2 reductions', function () {
-        var files = f.buildKreisFiles('k1', legacy(), perGemeinde(), kreisOf);
+        var files = f.buildKreisFiles('k1', legacy(), perGemeinde());
         var parz = JSON.parse(files.get('parzellen_zeta_2.json'));
         expect(parz[0]).to.deep.equal({ n: '2', e: 'E', t: 'x', p: [1, 1], b: [{ b: 'Haus', n: '1' }] });
         var mr = JSON.parse(files.get('mutterrollen_zeta.json'));
@@ -113,12 +124,11 @@ describe('metadataFragments', function () {
     it('should leave other Gemeinden untouched when one Gemeinde changes', function () {
         var l = legacy();
         l.admin.g.push({ i: 'two', b: 'bz', n: 'Two', bb: ring(1, 1, 2, 2) });
-        var kreisOf2 = function (id) { return id == 'two' ? 'k1' : kreisOf(id); };
         var p = perGemeinde();
         p.parzellen.push({ gemeinde: 'two', flur: 1, data: [{ n: '1', p: [1, 1] }] });
-        var before = f.buildKreisFiles('k1', l, p, kreisOf2);
+        var before = f.buildKreisFiles('k1', l, p);
         p.parzellen[2].data.push({ n: '2', p: [1, 1] });
-        var after = f.buildKreisFiles('k1', l, p, kreisOf2);
+        var after = f.buildKreisFiles('k1', l, p);
         before.forEach(function (v, k) {
             if (k != 'parzellen_two_1.json') {
                 expect(after.get(k), k).to.equal(v);

@@ -75,9 +75,12 @@ export function kreisIdsOf(admin:LegacyExports['admin']):string[] {
 
 export function splitAdminByKreis(admin:LegacyExports['admin'], kreis:string):LegacyExports['admin'] {
     const k = admin.k.filter(e => e.i == kreis)
-    const b = admin.b.filter(e => e.k == kreis).sort((x, y) => compare(x.i, y.i))
-    const buergermeistereien = new Set<string>(b.map(e => e.i))
-    const g = admin.g.filter(e => buergermeistereien.has(e.b)).map(e => ({ ...e, bb: toTwoPointBox(e.bb) })).sort((x, y) => compare(x.i, y.i))
+    const bAll = admin.b.filter(e => e.k == kreis)
+    const buergermeistereien = new Set<string>(bAll.map(e => e.i))
+    // only Gemeinden with local data (bb): a Gemeinde without done data in the local database is not exported
+    const g = admin.g.filter(e => buergermeistereien.has(e.b) && e.bb != null).map(e => ({ ...e, bb: toTwoPointBox(e.bb) })).sort((x, y) => compare(x.i, y.i))
+    const usedBuergermeistereien = new Set<string>(g.map(e => e.b))
+    const b = bAll.filter(e => usedBuergermeistereien.has(e.i)).sort((x, y) => compare(x.i, y.i))
     const gemeinden = new Set<string>(g.map(e => e.i))
     const f = admin.f.filter(e => gemeinden.has(e.g)).map(e => ({ ...e, box: toTwoPointBox(e.box) })).sort((x, y) => compare(x.g, y.g) || cmpNumber(x.n, y.n))
     return { k, b, g, f }
@@ -144,18 +147,11 @@ export function parzellenFileName(gemeinde:string, flur:number):string {
     return `parzellen_${gemeinde}_${flur}.json`
 }
 
-// Every file of one Kreis directory except the manifest: name -> serialised content
-export function buildKreisFiles(kreis:string, legacy:LegacyExports, perGemeinde:PerGemeindeExports, kreisOfGemeinde:(gemeinde:string) => string):Map<string, string> {
+// Every file of one Kreis directory except the manifest: name -> serialised content. Only the Gemeinden of the
+// split admin export (done and with local data) are exported, so admin.json, the manifest and all other files agree.
+export function buildKreisFiles(kreis:string, legacy:LegacyExports, perGemeinde:PerGemeindeExports):Map<string, string> {
     const admin = splitAdminByKreis(legacy.admin, kreis)
-    const gemeinden = gemeindeIdsOf(admin)
-    const inKreis = (id:string) => gemeinden.has(id) || kreisOfGemeinde(id) == kreis
-    // the Gemeinden of the Kreis, also those that are not part of admin.json (not done as a whole)
-    const all = new Set<string>([...gemeinden])
-    for( const id of [...Object.keys(legacy.allparzellen), ...Object.keys(legacy.eigentuemer), ...legacy.bezeichnungen.map(b => b.g), ...perGemeinde.parzellen.map(p => p.gemeinde), ...perGemeinde.mutterrollen.keys(), ...perGemeinde.haeuserbuch.keys()] ) {
-        if( inKreis(id) ) {
-            all.add(id)
-        }
-    }
+    const all = gemeindeIdsOf(admin)
 
     const files = new Map<string, string>()
     files.set('admin.json', serializeMetadata(admin))
@@ -178,8 +174,10 @@ export function buildKreisFiles(kreis:string, legacy:LegacyExports, perGemeinde:
     return files
 }
 
-export function gemeindenWithoutBox(admin:LegacyExports['admin']):string[] {
-    return admin.g.filter(g => g.bb == null).map(g => g.i as string).sort(compare)
+// Gemeinden of the Kreis that are done in the static data but have no data in the local database (not exported)
+export function gemeindenWithoutBox(admin:LegacyExports['admin'], kreis:string):string[] {
+    const buergermeistereien = new Set<string>(admin.b.filter(e => e.k == kreis).map(e => e.i))
+    return admin.g.filter(g => buergermeistereien.has(g.b) && g.bb == null).map(g => g.i as string).sort(compare)
 }
 
 export function buildFragmentManifest(kreis:string, admin:LegacyExports['admin'], files:Map<string, Buffer>):FragmentManifest {
@@ -190,7 +188,7 @@ export function buildFragmentManifest(kreis:string, admin:LegacyExports['admin']
     return {
         manifestVersion: 1,
         kreis,
-        gemeinden: admin.g.filter(g => g.bb != null).map(g => ({ id: g.i as string, bbox: [g.bb[0][0], g.bb[0][1], g.bb[1][0], g.bb[1][1]] })).sort((a, b) => compare(a.id, b.id)),
+        gemeinden: admin.g.map(g => ({ id: g.i as string, bbox: [g.bb[0][0], g.bb[0][1], g.bb[1][0], g.bb[1][1]] })).sort((a, b) => compare(a.id, b.id)),
         files: hashes
     }
 }
