@@ -95,9 +95,6 @@ Metadaten-Fragmente Kreis dortmund: neu: 0, geändert: 2, unverändert: 322, nic
 geändert metadata/dortmund/eigentuemer.json
 geändert metadata/dortmund/manifest.json
 …
-Altes Format admin.json: unverändert
-…
-Prüfung gegen die veröffentlichte admin.json: nichts verschwindet
 Metadaten-Index (metadata/index.json): unverändert
 ✔ Trockenlauf beendet, es wurde nichts geschrieben.
 ```
@@ -116,11 +113,19 @@ npm run genmap -- publish dortmund
 
 genmap zeigt den Plan der Kacheln wie im Probelauf (die Zeilen zu den Metadaten folgen erst nach den Kacheln) und fragt: **„Diesen Plan jetzt in die öffentlichen Kacheln schreiben?“** Nur eine ausdrückliche Zustimmung (Ja/Yes) schreibt; jede andere Antwort bricht ab, ohne etwas zu verändern. (`--yes` überspringt die Frage; das ist nur für automatische Abläufe gedacht.)
 
-Haben sich Ihre Metadaten geändert, fragt genmap nach den Kacheln **ein zweites Mal**: **„Achtung: dabei werden Dateien überschrieben, die die Live-Webseite liest. … jetzt veröffentlichen?“** Ein Nein lässt nur die Metadaten aus, die Kacheln bleiben veröffentlicht. Vorher legt genmap von jeder Datei, die es überschreibt, eine Sicherung unter `out_backup_metadata` (in `KATASTER_PATH`) an und nennt am Ende den Ordner.
+Haben sich Ihre Metadaten geändert, fragt genmap nach den Kacheln **ein zweites Mal**: **„Diese Metadaten-Fragmente und den Index jetzt veröffentlichen?“** Ein Nein lässt nur die Metadaten aus, die Kacheln bleiben veröffentlicht.
+
+**Die Metadaten-Dateien, die die Webseite heute liest, bleiben dabei unverändert.** Neue Gemeinden oder Fluren erscheinen deshalb auf der Karte, aber noch nicht in Suche und Auswahl. Nur wenn der Betreuer es ausdrücklich sagt, hängen Sie `--metadata-format=both` an:
+
+```
+npm run genmap -- publish dortmund --metadata-format=both
+```
+
+Dann lautet die zweite Frage **„Achtung: dabei werden Dateien überschrieben, die die Live-Webseite liest. … jetzt veröffentlichen?“** Vorher legt genmap von jeder Datei, die es überschreibt, eine Sicherung unter `out_backup_metadata` (in `KATASTER_PATH`) an und nennt am Ende den Ordner.
 
 **Kommt die Frage „Diese Inhalte wirklich von der Webseite entfernen?“, antworten Sie mit Nein** (das ist die Vorgabe) und fragen Sie den Betreuer. Sie bedeutet, dass Gemeinden oder Fluren von der Webseite verschwinden würden, meist weil ein anderer Kreis seine Metadaten noch nicht veröffentlicht hat. Bei Nein ändert genmap keine der Dateien, die die Webseite liest; Kacheln und Fragmente sind trotzdem veröffentlicht.
 
-Danach schreibt genmap zuerst die Kacheln, dann Ihre Kreis-Übersicht, dann die Beschreibungsdatei `tilejson`, dann die Metadaten (auch die Dateien, die die Webseite liest), frischt die Auslieferung auf und prüft zum Schluss, ob die Webseite das Ergebnis sieht. `--metadata` brauchen Sie nicht.
+Danach schreibt genmap zuerst die Kacheln, dann Ihre Kreis-Übersicht, dann die Beschreibungsdatei `tilejson`, dann die Metadaten, frischt die Auslieferung auf und prüft zum Schluss, ob die Webseite das Ergebnis sieht. `--metadata` brauchen Sie nicht.
 
 ## Die Zusammenfassung lesen
 
@@ -130,10 +135,11 @@ Danach schreibt genmap zuerst die Kacheln, dann Ihre Kreis-Übersicht, dann die 
 | `ℹ Sicherung der ersetzten Kacheln: … (bleibt bestehen, bis Sie den Ordner löschen)` | Die alten Kacheln liegen bei Ihnen; der Betreuer kann damit den Lauf zurücknehmen. Ordner nicht löschen, bevor die Karte geprüft ist. |
 | `✔ Die Webseite sieht das Kachelset: …` | **Erfolg.** Die Karte im Internet zeigt den neuen Stand. |
 | `⚠ Die tilejson-Datei ist erreichbar, zeigt aber noch den alten Inhalt …` | Nur eine Warnung: Die Auslieferung braucht ein paar Minuten. Danach den Befehl noch einmal ausführen (es wird nichts doppelt geschrieben, nur geprüft). |
-| `✔ Metadaten: 12 Dateien veröffentlicht (davon 6 im alten Format, die die Webseite liest; einschließlich Index)` | **Erfolg.** Ihre Metadaten sind online. |
-| `ℹ Sicherung der überschriebenen Dateien im alten Format: …` | Die alten Dateien liegen bei Ihnen. Ordner nicht löschen, bevor die Webseite geprüft ist. |
-| `✔ Die Webseite sieht die neue admin.json: …` | **Erfolg.** |
+| `✔ Metadaten: 6 Dateien veröffentlicht (einschließlich Index)` (mit `both` steht dabei, wie viele im alten Format sind) | **Erfolg.** Ihre Metadaten sind online. |
+| `ℹ Sicherung der überschriebenen Dateien im alten Format: …` (nur mit `both`) | Die alten Dateien liegen bei Ihnen. Ordner nicht löschen, bevor die Webseite geprüft ist. |
+| `✔ Die Webseite sieht die neue admin.json: …` (nur mit `both`) | **Erfolg.** |
 | `✔ Metadaten: nichts zu veröffentlichen, alles ist aktuell` | **Erfolg.** Es gab keine Änderung. |
+| `⚠ Der Metadaten-Index lässt sich derzeit nicht berechnen, weil …` (mit `both` auch die globalen Dateien) | Wie in der nächsten Zeile. |
 | `⚠ Die globalen Dateien im alten Format und der Metadaten-Index lassen sich derzeit nicht berechnen, weil …` | Ein anderer Kreis lässt sich gerade nicht prüfen. Ihre Kacheln und Fragmente können trotzdem veröffentlicht werden; später wiederholen. |
 | `⚠ Für den Kreis "…" liegen keine Metadaten-Fragmente vor …` | Nur die Kacheln werden veröffentlicht. `npm run genmap -- metadata` ausführen und den Befehl wiederholen. |
 | `✖ Die globalen Dateien im alten Format und der Metadaten-Index wurden nicht geschrieben, weil …` | Ihre Kacheln und Fragmente sind online. Vermutlich veröffentlicht der genannte Kreis gerade; später wiederholen. Bleibt es dabei, den Betreuer fragen. |

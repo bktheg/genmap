@@ -200,6 +200,7 @@ Ultimate context engine analysis completed - comprehensive developer guide creat
 
 ## Change Log
 
+- 2026-12-26: Default of `--metadata-format` changed from `both` to `v2` on the maintainer's request (replaces AC 1): the old-format files are only written on request while v2 is tested.
 - 2026-12-26: Code review findings applied (557 passing, 6 pending). A blocked run now writes no root file at all (goes beyond AC 6). Story done.
 - 2026-12-26: Policy rolled out (AC 14), story moved to review.
 - 2026-12-26: Tasks 1-10 implemented: `--metadata-format`, legacy files from fragments with loss protection and backup, `--metadata` fallback rules, policy and probe, docs, version 0.6.0.

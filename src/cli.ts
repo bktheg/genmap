@@ -314,7 +314,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         process.exitCode = 1
     }
 })
-.command('publish [kreise]', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise (Kacheln, Metadaten-Fragmente und daraus die Dateien, die die Webseite liest) oder ohne Kreise mit --metadata die Dateien aus out_metadata (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
+.command('publish [kreise]', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise (Kacheln, Metadaten-Fragmente und Index; die Dateien im alten Format, die die Webseite liest, nur mit --metadata-format=legacy|both) oder ohne Kreise mit --metadata die Dateien aus out_metadata (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
     return yargs
         .positional('kreise', {
             type: 'string',
@@ -326,7 +326,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         })
         .option('metadata-format', {
             type: 'string',
-            description: 'Was aus den Metadaten-Fragmenten erzeugt wird: legacy (altes Format, liest die Webseite), v2 (nur metadata/index.json) oder both (Standard)'
+            description: 'Was aus den Metadaten-Fragmenten erzeugt wird: legacy (altes Format, liest die Webseite), v2 (nur metadata/index.json, Standard) oder both'
         })
         .option('dry-run', {
             type: 'boolean',
@@ -352,7 +352,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         if( formatOption !== undefined && ['legacy', 'v2', 'both'].indexOf(formatOption as string) < 0 ) {
             throw new Error('--metadata-format darf nur einmal angegeben werden und muss legacy, v2 oder both sein. Es wurde nichts veröffentlicht.')
         }
-        const format = (formatOption || 'both') as 'legacy'|'v2'|'both'
+        const format = (formatOption || 'v2') as 'legacy'|'v2'|'both'
         const kreise = argv.kreise ? publishConfig.validateKreisIds(argv.kreise as string) : []
         const dry = !!argv.dryRun
         const baseDir = dryRun.defaultBaseDir()

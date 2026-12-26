@@ -112,7 +112,7 @@ describe('publishing the files in the old format', function () {
     Object.keys(formats).concat([undefined]).forEach(function (format) {
         it('should write exactly the key set of format ' + format + ' in the required order', async function () {
             var out = await publishOnce(format);
-            var expected = formats[format || 'both'];
+            var expected = formats[format || 'v2'];
             expect(puts()).to.have.members(expected);
             expect(rootPuts()).to.deep.equal(expected.filter(function (k) { return k.indexOf('metadata/') !== 0; }));
             expect(puts().slice(6)).to.deep.equal(expected.slice(6));

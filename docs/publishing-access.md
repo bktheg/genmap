@@ -127,7 +127,7 @@ Nach dem Veröffentlichen der Kacheln schreibt `genmap publish <kreise>` die Dat
 | `Die Webseite sieht das Kachelset möglicherweise nicht:` mit Zeilen zu Status, gzip oder Ebenen | Die Daten sind veröffentlicht, aber über `SERVER_URL` kommt etwas Falsches an (z. B. falsche Adresse, Kachel nicht erreichbar, keine gzip-Auslieferung). Zeilen an den Betreuer weitergeben. Der Befehl endet mit Fehlercode 1. |
 | `Die Daten sind veröffentlicht, aber die Auffrischung der Auslieferung ist fehlgeschlagen: …` | Es wurde nichts zurückgenommen. Die Meldung nennt die Pfade, die noch aufgefrischt werden müssen, und die fehlende Berechtigung (`cloudfront:CreateInvalidation`). Betreuer informieren. |
 
-Danach lädt derselbe Befehl die **Metadaten-Fragmente** aus `KATASTER_PATH/out_metadata_kreise/<kreis>/` (erzeugt von `genmap metadata`) nach `metadata/<kreis>/` und erzeugt daraus, je nach `--metadata-format`, was davon abgeleitet ist: `both` (Standard) die **Dateien im alten Format**, die die Webseite liest, und den Index `metadata/index.json`; `legacy` nur die alten Dateien; `v2` nur den Index (im Wurzelverzeichnis wird dann nichts geschrieben oder aufgefrischt). Es werden nur geänderte Dateien übertragen, in der Reihenfolge Fragmente, `parzellen_*`/`mutterrollen_*`/`haeuserbuch_*`, `allparzellen`, `eigentuemer`, `bezeichnungen`, `admin.json`, Index. Gelöscht wird nie etwas. Beschädigte eigene Fragmente oder Ids, die ein anderer Kreis schon verwendet, brechen den Lauf ab, bevor etwas geschrieben wird.
+Danach lädt derselbe Befehl die **Metadaten-Fragmente** aus `KATASTER_PATH/out_metadata_kreise/<kreis>/` (erzeugt von `genmap metadata`) nach `metadata/<kreis>/` und erzeugt daraus, je nach `--metadata-format`, was davon abgeleitet ist: `v2` (**Standard**) nur den Index `metadata/index.json` (im Wurzelverzeichnis wird dann nichts geschrieben oder aufgefrischt); `legacy` nur die **Dateien im alten Format**, die die Webseite liest; `both` beides. Die alten Dateien werden also nur auf ausdrücklichen Wunsch angefasst. Es werden nur geänderte Dateien übertragen, in der Reihenfolge Fragmente, `parzellen_*`/`mutterrollen_*`/`haeuserbuch_*`, `allparzellen`, `eigentuemer`, `bezeichnungen`, `admin.json`, Index. Gelöscht wird nie etwas. Beschädigte eigene Fragmente oder Ids, die ein anderer Kreis schon verwendet, brechen den Lauf ab, bevor etwas geschrieben wird.
 
 **Sicherung:** Jede Datei im alten Format, die überschrieben wird, legt genmap vorher unverändert unter `KATASTER_PATH/out_backup_metadata/<Lauf>/` ab. Gelingt das nicht, wird die Datei nicht überschrieben.
 
@@ -208,11 +208,11 @@ Hinweise:
 
 ### Umstieg der Webseite auf das neue Format
 
-Bis die Webseite (`dortmund1826`) das neue Format liest, schreibt `genmap publish <kreise>` beide (`both`).
+Solange das neue Format erprobt wird, schreibt `genmap publish <kreise>` nur `metadata/` (`v2`). Die Webseite (`dortmund1826`) liest noch die alten Dateien: Sie werden erst mit `--metadata-format=both` (oder `legacy`) aktualisiert. Die Kacheln sind davon unabhängig und immer sofort sichtbar; neue Gemeinden oder Fluren erscheinen deshalb erst nach einem solchen Lauf in Suche und Auswahl der Webseite.
 
 1. **Umstellen:** Die Änderungen im Frontend stehen in [metadata-format-v2.md](metadata-format-v2.md), Abschnitt 7. Vor dem Umstellen müssen alle Kreise ihre Fragmente veröffentlicht haben.
 2. **Prüfen:** Einen lokalen Build mit `VITE_METADATA_FORMAT=v2` gegen die veröffentlichten Daten laufen lassen (nur lesen): Suche, Parzelle, Mutterrolle, Häuserbuch, Quellen. Erst danach die neue Webseite ausliefern.
-3. **Altes Format später abschalten:** Jeder Mitwirkende verwendet `--metadata-format=v2` (oder ein späteres genmap ändert den Standard). Die alten Dateien bleiben liegen, bis sie von Hand entfernt werden; genmap löscht nie Metadaten.
+3. **Altes Format später abschalten:** Niemand verwendet mehr `--metadata-format=legacy` oder `both`. Die alten Dateien bleiben liegen, bis sie von Hand entfernt werden; genmap löscht nie Metadaten.
 4. **Alte Dateien wiederherstellen:** Den vorhandenen Ordner `KATASTER_PATH/out_metadata/` umbenennen (sonst wird alles darin mit hochgeladen), einen leeren anlegen, den Inhalt von `KATASTER_PATH/out_backup_metadata/<Lauf>/` hineinkopieren und `genmap publish --metadata` ausführen. Enthält die Sicherung keine `admin.json`, bleibt die veröffentlichte unverändert. Ist der wiederhergestellte Stand älter, fragt der Schutz vor Verlust nach. Dateien, die der Lauf neu angelegt hat, bleiben liegen.
 
 Was dabei zu wissen ist:

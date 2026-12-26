@@ -28,7 +28,7 @@ export interface FragmentOptions {
     dir:string
     // Gemeinde ids of the local tile contribution per Kreis, only for a warning
     gemeinden:{ [kreis:string]:string[] }
-    // what is derived from the fragments, 'both' if not set
+    // what is derived from the fragments, 'v2' if not set: the files the live website reads only on request
     format?:metadataAssemble.AssembleFormat
 }
 
@@ -293,7 +293,7 @@ export async function prepare(store:Store, options:FragmentOptions):Promise<Prep
         return null
     }
 
-    const format = options.format || 'both'
+    const format = options.format || 'v2'
     const ownKreise = verified.map(v => v.kreis)
     const ownFragments = verified.map(v => v.fragment)
     const others = await loadOthers(sourceOf(store, options), ownKreise, loadFormat(format))
