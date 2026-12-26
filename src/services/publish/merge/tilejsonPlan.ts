@@ -72,18 +72,34 @@ function familyOf(path:string):string|null {
     return null
 }
 
+// "/metadata/<kreis>/" of a fragment path; metadata/index.json is not in a Kreis folder and stays exact.
+function kreisFolderOf(path:string):string|null {
+    const match = /^\/metadata\/[^\/]+\//.exec(path)
+    return match ? match[0] : null
+}
+
 // Sorting without a comparator is by UTF-16 code unit.
 export function invalidationPaths(input:{ tilejsonChanged:boolean, metadataPaths:string[] }):string[] {
-    const counts:{ [family:string]:number } = {}
-    input.metadataPaths.forEach(p => {
+    // the wildcard that would cover a path: one per root file family and one per Kreis folder
+    const groupOf = (p:string):string|null => {
         const family = familyOf(p)
         if( family !== null ) {
-            counts[family] = (counts[family] || 0) + 1
+            return '/' + family + '*'
+        }
+        const folder = kreisFolderOf(p)
+        return folder === null ? null : folder + '*'
+    }
+    const unique = input.metadataPaths.filter((p, i) => input.metadataPaths.indexOf(p) === i)
+    const counts:{ [group:string]:number } = {}
+    unique.forEach(p => {
+        const group = groupOf(p)
+        if( group !== null ) {
+            counts[group] = (counts[group] || 0) + 1
         }
     })
-    const result:string[] = input.metadataPaths.map(p => {
-        const family = familyOf(p)
-        return family !== null && counts[family] > WILDCARD_THRESHOLD ? '/' + family + '*' : p
+    const result:string[] = unique.map(p => {
+        const group = groupOf(p)
+        return group !== null && counts[group] > WILDCARD_THRESHOLD ? group : p
     })
     if( input.tilejsonChanged ) {
         result.push(TILEJSON_PATH)

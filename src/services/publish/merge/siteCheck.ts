@@ -1,5 +1,6 @@
 import * as tilejsonPlan from '#services/publish/merge/tilejsonPlan'
 import * as tileCodec from '#services/publish/merge/tileCodec'
+import * as fragmentPlan from '#services/publish/merge/fragmentPlan'
 import * as objectKeys from '#services/publish/store/objectKeys'
 
 // Node 24 has a global fetch; the project's lib setting does not know it.
@@ -109,4 +110,24 @@ export async function checkSite(options:SiteCheckOptions):Promise<SiteCheckResul
         return { ok: true, stale: false, lines: ['Die Webseite sieht die tilejson-Datei über ' + options.serverUrl + '.', tileLine] }
     }
     return { ok: true, stale: false, lines: ['Die Webseite sieht das Kachelset: tilejson und Kachel ' + options.tile + ' sind über ' + options.serverUrl + ' erreichbar (gzip, Ebenen: ' + tileLine + ').'] }
+}
+
+// Read-only check of metadata/index.json through the public address; never throws.
+export async function checkIndex(options:{ serverUrl:string, expected:fragmentPlan.IndexEntry[], timeoutMs?:number }):Promise<SiteCheckResult> {
+    const url = options.serverUrl + '/' + objectKeys.METADATA_INDEX_KEY
+    let evaluation:{ problems:string[], stale:boolean }
+    try {
+        const response = await get(url, options.timeoutMs || 15000)
+        evaluation = fragmentPlan.evaluateIndex({ status: response.status, text: response.body.toString('utf-8') }, options.expected)
+    }
+    catch( e ) {
+        evaluation = { problems: [networkProblem(url, e)], stale: false }
+    }
+    if( evaluation.problems.length > 0 ) {
+        return { ok: false, stale: false, lines: ['Die Webseite sieht den Metadaten-Index möglicherweise nicht (' + url + '):'].concat(evaluation.problems) }
+    }
+    if( evaluation.stale ) {
+        return { ok: true, stale: true, lines: ['Der Metadaten-Index ist erreichbar, zeigt aber noch den alten Stand. Die Auffrischung der Auslieferung läuft möglicherweise noch, bitte in einigen Minuten erneut prüfen.'] }
+    }
+    return { ok: true, stale: false, lines: ['Die Webseite sieht den Metadaten-Index: ' + url + ' nennt alle veröffentlichten Kreise mit aktuellem Stand.'] }
 }

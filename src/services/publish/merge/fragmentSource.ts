@@ -13,7 +13,7 @@ import * as metadataAssemble from '#services/publish/merge/metadataAssemble'
 import type { Store } from '#services/publish/store/s3Client'
 
 // Where the per-Kreis fragments are read from: a local folder (out_metadata_kreise) or the public store (metadata/<kreis>/).
-// Reading only. Story 4.4 can combine both: a local source for the own Kreise and the public one for all others.
+// Reading only. combinedSource takes the own Kreise from the local folder and all others from the public store (publish).
 
 export interface FragmentSource {
     // Kreis ids (folder names), sorted by code unit
@@ -138,6 +138,33 @@ export function publicSource(store:Store):FragmentSource {
     }
 }
 
+// The requested Kreise that have a local manifest come from local, every other Kreis from remote. Local Kreise
+// that were not requested never appear.
+export function combinedSource(local:FragmentSource, remote:FragmentSource, requested:string[]):FragmentSource {
+    const fromLocal = async (kreis:string) =>
+        requested.indexOf(kreis) >= 0 && await local.readFile(kreis, metadataFragments.FRAGMENT_MANIFEST_FILE) !== null
+    return {
+        async listKreise() {
+            const kreise = await remote.listKreise()
+            for( const kreis of requested ) {
+                if( kreise.indexOf(kreis) < 0 && await fromLocal(kreis) ) {
+                    kreise.push(kreis)
+                }
+            }
+            return kreise.sort(metadataPlan.byCodeUnit)
+        },
+        async readFile(kreis, name) {
+            return (await fromLocal(kreis) ? local : remote).readFile(kreis, name)
+        },
+        describeEmpty() {
+            return remote.describeEmpty()
+        },
+        ignoredFolders() {
+            return remote.ignoredFolders()
+        }
+    }
+}
+
 function parseJson(bytes:Buffer, kreis:string, name:string):any {
     try {
         return JSON.parse(bytes.toString('utf8'))
@@ -147,7 +174,7 @@ function parseJson(bytes:Buffer, kreis:string, name:string):any {
     }
 }
 
-function parseManifest(bytes:Buffer, kreis:string):metadataFragments.FragmentManifest {
+export function parseManifest(bytes:Buffer, kreis:string):metadataFragments.FragmentManifest {
     const manifest = parseJson(bytes, kreis, metadataFragments.FRAGMENT_MANIFEST_FILE)
     const fail = (text:string) => new Error(`Kreis "${kreis}": ${metadataFragments.FRAGMENT_MANIFEST_FILE} ${text} Bitte den Betreuer informieren.`)
     if( !manifest || typeof manifest !== 'object' || manifest.manifestVersion !== 1 ) {

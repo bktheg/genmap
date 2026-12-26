@@ -85,6 +85,12 @@ export function buildPolicy(input:PolicyInput):any {
                 Effect: 'Allow',
                 Action: 'cloudfront:CreateInvalidation',
                 Resource: 'arn:aws:cloudfront::' + PLACEHOLDER_ACCOUNT + ':distribution/' + distribution
+            },
+            {
+                Sid: 'EigeneMetadatenFragmente',
+                Effect: 'Allow',
+                Action: ['s3:GetObject', 's3:PutObject'],
+                Resource: kreise.map(kreis => arn + '/metadata/' + kreis + '/*').concat(arn + '/metadata/index.json')
             }
         ]
     }

@@ -120,3 +120,7 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 ## Deferred from: code review of story-4.2 (2026-12-25)
 
 - Gemeinde-id clash check across Kreise is not implemented in the fragment writer; impossible by construction while Gemeinde ids come from the static `gemeindeType`, revisit if ids become dynamic.
+
+## Deferred from: code review of story-4.4 (2026-12-26)
+
+- `tilejsonPlan.invalidationPaths` collapses to one wildcard per Kreis folder; a run with more than about 15 Kreise could exceed the CloudFront limit for wildcard invalidations (limit quoted from memory, check the AWS docs).

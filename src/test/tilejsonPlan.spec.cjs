@@ -57,6 +57,15 @@ describe('tilejsonPlan', function () {
             expect(plan.invalidationPaths({ tilejsonChanged: false, metadataPaths: names('parzellen_', 50) })).to.have.length(50);
             expect(plan.invalidationPaths({ tilejsonChanged: false, metadataPaths: names('parzellen_', 51) })).to.deep.equal(['/parzellen_*']);
         });
+        it('should use one wildcard per Kreis folder above 50 paths and keep the index exact', function () {
+            var of = function (kreis, n) { return names('parzellen_', n).map(function (p) { return '/metadata/' + kreis + p; }); };
+            var index = '/metadata/index.json';
+            expect(plan.invalidationPaths({ tilejsonChanged: false, metadataPaths: of('a', 50).concat(index) })).to.have.length(51);
+            expect(plan.invalidationPaths({ tilejsonChanged: false, metadataPaths: of('a', 51).concat(index) })).to.deep.equal(['/metadata/a/*', index]);
+            var two = plan.invalidationPaths({ tilejsonChanged: false, metadataPaths: of('a', 51).concat(of('b', 2), of('c', 30), of('d', 30)) });
+            expect(two).to.have.length(63);
+            expect(two).to.include('/metadata/a/*').and.not.include('/metadata/*');
+        });
         it('should leave other families and global files exact and never produce /*', function () {
             var paths = names('parzellen_', 60).concat(names('mutterrollen_', 3), ['/admin.json', '/eigentuemer.json', '/allparzellen.json']);
             var r = plan.invalidationPaths({ tilejsonChanged: true, metadataPaths: paths });

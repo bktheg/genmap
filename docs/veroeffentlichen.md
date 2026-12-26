@@ -50,6 +50,7 @@ Das verändert nichts. Bei Erfolg endet die Ausgabe so:
 ✔ Lesen von Dateien im öffentlichen Kachelset
 ✔ Schreiben im öffentlichen Kachelset
 ✔ Schreiben der Kreis-Übersicht dortmund
+✔ Schreiben der Metadaten-Fragmente dortmund
 ✔ Auffrischen der Auslieferung (CloudFront)
 ✔ Alles in Ordnung: Veröffentlichen ist möglich.
 ```
@@ -63,6 +64,14 @@ Prüfen Sie, ob die letzten vier Zeichen des Zugangsschlüssels zu Ihrem passen.
 („Kreis-Übersicht“ nennt genmap eine kleine Datei, die auflistet, welche Gemeinden und Kacheln Ihr Kreis enthält; in anderen Meldungen heißt sie „Manifest“.)
 
 ## Schritt 2: Beitrag erzeugen
+
+Nach jeder Änderung an Ihren Daten zuerst die Metadaten erzeugen:
+
+```
+npm run genmap -- metadata
+```
+
+Das schreibt nur auf Ihrem Computer, unter anderem die **Metadaten-Fragmente** Ihrer Kreise im Ordner `out_metadata_kreise` (Listen der Gemeinden, Parzellen, Eigentümer usw., je Kreis). `genmap generate <gemeinde>` allein erneuert sie nicht. Danach die Kacheln erzeugen:
 
 ```
 npm run genmap -- publish-prepare dortmund
@@ -82,10 +91,17 @@ Es wird nichts geschrieben. Sie sehen, was ein echter Lauf tun würde:
 Kreis dortmund
 neu: 0, geändert: 0, unverändert: 4364, entfernt: 0
 tilejson: geändert
+Metadaten-Fragmente Kreis dortmund: neu: 0, geändert: 2, unverändert: 322, nicht mehr erzeugt: 0
+geändert metadata/dortmund/eigentuemer.json
+geändert metadata/dortmund/manifest.json
+…
+Metadaten-Index (metadata/index.json): unverändert
 ✔ Trockenlauf beendet, es wurde nichts geschrieben.
 ```
 
 So lesen Sie das: **neu** sind Kacheln, die es online noch nicht gibt, **geändert** solche, die sich gegenüber dem Stand online unterscheiden, **unverändert** bleiben unberührt, **entfernt** werden gelöscht. Fragen Sie sich: „Passt das zu dem, was ich geändert habe?“ Eine sehr große Zahl bei „geändert“ oder „entfernt“, die Sie nicht erwarten, ist ein Grund, **nicht** weiterzumachen und den Betreuer zu fragen. `tilejson` ist die Beschreibungsdatei der Karte; sie wird bei jeder Veröffentlichung neu berechnet.
+
+Die Zeilen zu den **Metadaten-Fragmenten** lesen sich genauso. **nicht mehr erzeugt** sind Dateien, die online liegen, die Sie aber nicht mehr erzeugen; genmap löscht sie nie. Der **Metadaten-Index** ist die gemeinsame Liste aller veröffentlichten Kreise.
 
 Direkt davor prüft genmap, ob Ihre Kreise Ids mit anderen Kreisen teilen (`✔ Keine Id-Konflikte mit anderen Kreisen …`).
 
@@ -95,9 +111,11 @@ Direkt davor prüft genmap, ob Ihre Kreise Ids mit anderen Kreisen teilen (`✔ 
 npm run genmap -- publish dortmund
 ```
 
-genmap zeigt denselben Plan wie im Probelauf und fragt: **„Diesen Plan jetzt in die öffentlichen Kacheln schreiben?“** Nur eine ausdrückliche Zustimmung (Ja/Yes) schreibt; jede andere Antwort bricht ab, ohne etwas zu verändern. (`--yes` überspringt die Frage; das ist nur für automatische Abläufe gedacht.)
+genmap zeigt den Plan der Kacheln wie im Probelauf (die Zeilen zu den Metadaten folgen erst nach den Kacheln) und fragt: **„Diesen Plan jetzt in die öffentlichen Kacheln schreiben?“** Nur eine ausdrückliche Zustimmung (Ja/Yes) schreibt; jede andere Antwort bricht ab, ohne etwas zu verändern. (`--yes` überspringt die Frage; das ist nur für automatische Abläufe gedacht.)
 
-Danach schreibt genmap zuerst die Kacheln, dann Ihre Kreis-Übersicht, dann die Beschreibungsdatei `tilejson`, frischt die Auslieferung auf und prüft zum Schluss, ob die Webseite das Ergebnis sieht. Die Metadaten der Karte (`--metadata`) veröffentlicht vorerst nur der Betreuer.
+Haben sich Ihre Metadaten-Fragmente geändert, fragt genmap nach den Kacheln **ein zweites Mal**: **„Diese Metadaten-Fragmente und den Index jetzt veröffentlichen?“** Ein Nein lässt nur die Metadaten aus, die Kacheln bleiben veröffentlicht. Muss nur der Index neu geschrieben werden, obwohl der Plan zuvor keine Änderung zeigte, fragt genmap **„Den Metadaten-Index jetzt veröffentlichen?“**
+
+Danach schreibt genmap zuerst die Kacheln, dann Ihre Kreis-Übersicht, dann die Beschreibungsdatei `tilejson`, frischt die Auslieferung auf und prüft zum Schluss, ob die Webseite das Ergebnis sieht. Die Metadaten-Fragmente und der Index gehen dabei von selbst mit (nach der `tilejson`, vor dem Auffrischen). Nur die Metadaten-Dateien im **alten** Format (`--metadata`) veröffentlicht vorerst nur der Betreuer.
 
 ## Die Zusammenfassung lesen
 
@@ -107,6 +125,12 @@ Danach schreibt genmap zuerst die Kacheln, dann Ihre Kreis-Übersicht, dann die 
 | `ℹ Sicherung der ersetzten Kacheln: … (bleibt bestehen, bis Sie den Ordner löschen)` | Die alten Kacheln liegen bei Ihnen; der Betreuer kann damit den Lauf zurücknehmen. Ordner nicht löschen, bevor die Karte geprüft ist. |
 | `✔ Die Webseite sieht das Kachelset: …` | **Erfolg.** Die Karte im Internet zeigt den neuen Stand. |
 | `⚠ Die tilejson-Datei ist erreichbar, zeigt aber noch den alten Inhalt …` | Nur eine Warnung: Die Auslieferung braucht ein paar Minuten. Danach den Befehl noch einmal ausführen (es wird nichts doppelt geschrieben, nur geprüft). |
+| `✔ Metadaten-Fragmente: 3 Dateien veröffentlicht (einschließlich Index)` | **Erfolg.** Ihre Metadaten sind online. Ohne den Zusatz „(einschließlich Index)“ war der Index unverändert oder wurde nicht geschrieben; dann steht darunter die Meldung dazu. |
+| `✔ Metadaten-Fragmente: nichts zu veröffentlichen, alles ist aktuell` | **Erfolg.** Es gab keine Änderung. |
+| `⚠ Der Metadaten-Index lässt sich derzeit nicht berechnen, weil …` | Ein anderer Kreis lässt sich gerade nicht prüfen. Ihre Kacheln und Fragmente können trotzdem veröffentlicht werden; später wiederholen. |
+| `⚠ Für den Kreis "…" liegen keine Metadaten-Fragmente vor …` | Nur die Kacheln werden veröffentlicht. `npm run genmap -- metadata` ausführen und den Befehl wiederholen. |
+| `✖ Der Metadaten-Index wurde nicht geschrieben, weil veröffentlichte Fragmente anderer Kreise nicht geprüft werden können: …` | Ihre Kacheln und Fragmente sind online. Vermutlich veröffentlicht der genannte Kreis gerade; später wiederholen. Bleibt es dabei, den Betreuer fragen. |
+| `✔ Die Webseite sieht den Metadaten-Index: …` | **Erfolg.** |
 | `✖ …` | **Fehler.** Siehe unten. |
 
 Alle weiteren Meldungen erklärt [Zugang zum Veröffentlichen](publishing-access.md).

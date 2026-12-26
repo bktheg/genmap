@@ -230,7 +230,7 @@ Numbered so they can be copied into an issue. All refer to HEAD `5ebe01d`.
 - **4.3:** the assembler merges the per-Kreis `admin.json` fragments into (a) the legacy `admin.json` (union; this is the regression anchor: byte-equal to what `genmap metadata` writes from a database with all Kreise) and (b) the v2 index. Legacy `allparzellen.json`, `eigentuemer.json`, `bezeichnungen.json` are merged from the Kreis files by Gemeinde id. Gemeinde-id clashes between Kreise abort (Story 3.2).
 - **4.4:** fragments go to `metadata/<kreis>/…`, one writer, plain delta by SHA-256 (no conditional write needed except for the index and the assembled legacy files). Invalidate only changed paths (Story 2.6). Gzip: if CloudFront compression turns out to be off, the writer may store fragments with `Content-Encoding: gzip` (sha256 of the stored bytes, as for tiles); not needed: CloudFront compression is on (D4).
 - **4.5:** `--metadata-format=legacy|v2|both` maps to: `legacy` = assembled legacy files at the root (Option A output, unchanged keys); `v2` = `metadata/<kreis>/…` and the index key; `both` = default. genmap never deletes legacy keys.
-- **Open point for 4.4 (maintainer, 2026-12-09): removing v2 objects after a test.** genmap never deletes keys (see the note on `s3:DeleteObject` in `publishing-access.md`), so v2 test objects under `metadata/` can only be removed by hand in the AWS console. To decide in 4.4: leave it manual (documented in the migration guide, with the exact prefix `metadata/<kreis>/`), or add an explicit, confirmed command restricted to the `metadata/` prefix that can never touch a legacy key or tiles. Related: remote `metadata/` keys without a local counterpart are neither reported nor deleted today (deferred-work, 2026-11-29); 4.4 should at least report them in the dry-run.
+- **Decided in 4.4 (2026-12-26): removal stays manual** (prefix `metadata/<kreis>/` or `metadata/index.json`, in the AWS console); genmap only reports leftovers. Background: **removing v2 objects after a test (maintainer, 2026-12-09).** genmap never deletes keys (see the note on `s3:DeleteObject` in `publishing-access.md`), so v2 test objects under `metadata/` can only be removed by hand in the AWS console. The alternative, an explicit and confirmed delete command restricted to the `metadata/` prefix, was not built. Remote `metadata/` keys without a local counterpart (deferred-work, 2026-11-29) are now reported as "nicht mehr erzeugt".
 - **IAM / `publish-policy`:** per-Kreis write rights become `metadata/<kreis>/*` next to `manifests/<kreis>/*`. The root-level metadata names (`admin.json`, …, `parzellen_*`) must stay writable by whoever publishes the global (legacy) files, as today.
 
 ### Fragment manifest (Story 4.2)
@@ -255,6 +255,17 @@ Numbered so they can be copied into an issue. All refer to HEAD `5ebe01d`.
 - **`legacy`:** `admin.json` (without `s`), `allparzellen.json`, `eigentuemer.json`, `bezeichnungen.json`, all in code unit order. `bb` and `box` stay two-point boxes: the five-point ring of the old files cannot be restored (D3), the frontend reads both forms.
 - **Regression anchor (semantic, not byte-equal):** with all Kreise, `legacy` equals the files of `genmap metadata` after normalising `bb`/`box` of the old `admin.json` to the min/max box (`toTwoPointBox`), keeping only Gemeinden with local data and sorting everything by code unit (`metadataFragments.splitAdminByKreis`, `slice*`). The old `localeCompare` order is deliberately not reproduced. Manual run: `genmap metadata`, then `genmap metadata-assemble --format legacy --out <folder>` and compare with `out_metadata` after that normalisation (the spec `metadataAssemble.spec.cjs` holds the same comparison on a fixture).
 - The result depends only on the fragment bytes: the same input gives the same bytes on every machine and in any read order.
+
+### Publishing (Story 4.4)
+
+`genmap publish <kreise>` uploads the fragments after the tiles and the tilejson; there is no new option.
+
+- **Upload list:** the files of `out_metadata_kreise/<kreis>/manifest.json`, to `metadata/<kreis>/<name>`, only if the SHA-256 differs from `x-amz-meta-sha256`. `Content-Type: application/json`, `Cache-Control: no-cache`, no `Content-Encoding`. Order per Kreis: other files, `admin.json`, `manifest.json`; the index last.
+- **Checked before any write:** the own files against the manifest, `checkFragment`, and id clashes with the other published Kreise. A requested Kreis without local manifest only gives a warning.
+- **Index:** `metadata/index.json` = `assemble(fragments, 'v2')` of the local fragments of the requested Kreise and the published ones of all others, written conditionally (3 attempts). If another Kreis' published fragment cannot be verified, the index is not written (exit code 1).
+- **Invalidation:** only written paths; more than 50 under one Kreis become `/metadata/<kreis>/*`.
+- **Nothing is deleted:** objects without local counterpart are listed as "nicht mehr erzeugt".
+- **Legacy files:** assembled root files and `--metadata-format` are Story 4.5; `--metadata` is unchanged.
 
 ---
 

@@ -25,6 +25,8 @@ import * as dryRun from '#services/publish/merge/dryRun'
 import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import * as publishRun from '#services/publish/merge/publishRun'
 import * as metadataRun from '#services/publish/merge/metadataRun'
+import * as fragmentRun from '#services/publish/merge/fragmentRun'
+import * as fragmentPlan from '#services/publish/merge/fragmentPlan'
 import * as metadataAssemble from '#services/publish/merge/metadataAssemble'
 import * as fragmentSource from '#services/publish/merge/fragmentSource'
 import * as assembleRun from '#services/publish/merge/assembleRun'
@@ -310,7 +312,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         process.exitCode = 1
     }
 })
-.command('publish [kreise]', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise in den öffentlichen Kacheln und/oder mit --metadata die Metadaten-Dateien (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
+.command('publish [kreise]', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise (Kacheln und Metadaten-Fragmente mit Index) und/oder mit --metadata die Metadaten-Dateien im alten Format (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
     return yargs
         .positional('kreise', {
             type: 'string',
@@ -358,11 +360,18 @@ const parsedArgs = yargs.default(hideBin(process.argv))
             let siteTile:string|null = null
             let runError:Error|null = null
             let metadataResult:metadataRun.MetadataResult|null = null
+            const writtenFragments:string[] = []
+            let plannedFragments:string[] = []
+            let publishedIndex:string|null = null
             try {
                 if( kreise.length > 0 ) {
                     consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
                     const results = await dryRun.dryRun(store, kreise, baseDir)
                     await clashRun.checkClashes(store, results.map(r => r.local))
+                    // read only; damaged or clashing own fragments abort here, before anything is written
+                    const gemeinden:{ [kreis:string]:string[] } = {}
+                    results.forEach(r => { gemeinden[r.kreis] = r.local.gemeinden.map(g => g.id) })
+                    const fragments = await fragmentRun.prepare(store, { kreise, dir: assembleRun.localFragmentDir(process.env.KATASTER_PATH), gemeinden })
                     const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
                     for( const result of results ) {
                         const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
@@ -383,6 +392,13 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                         const plan = await tilejsonRun.publishTilejson(store, { dryRun: true, local: results.map(r => r.local), renderTilejson, worldBounds: tileExporter.WORLD_BOUNDS })
                         consola.log(tilejsonPlan.formatTilejsonPlan(plan.state))
                         tilejsonChanged = plan.state !== 'unchanged'
+                        if( fragments ) {
+                            fragmentRun.planLines(fragments, !!argv.verbose).forEach(line => consola.log(line))
+                            if( fragments.indexProblem ) {
+                                consola.warn(fragments.indexProblem)
+                            }
+                            plannedFragments = fragmentRun.changedPaths(fragments)
+                        }
                         consola.success('Trockenlauf beendet, es wurde nichts geschrieben.')
                     }
                     else {
@@ -400,8 +416,40 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                         const published:{ [tile:string]:boolean } = {}
                         results.forEach(r => Object.keys(r.local.tiles).forEach(t => { published[t] = true }))
                         siteTile = tilejsonPlan.pickCheckTile(run.writtenTiles.filter(t => published[t]), results.reduce((all:string[], r) => all.concat(Object.keys(r.local.tiles)), []))
+                        if( fragments ) {
+                            fragmentRun.planLines(fragments, !!argv.verbose).forEach(line => consola.log(line))
+                            if( fragments.indexProblem ) {
+                                consola.warn(fragments.indexProblem)
+                            }
+                            let confirmed = true
+                            const asked = fragmentRun.hasChanges(fragments)
+                            if( asked ) {
+                                if( !argv.yes ) {
+                                    consola.info('Ohne --yes wird für die Metadaten-Fragmente gesondert nachgefragt.')
+                                }
+                                confirmed = await confirmWrite('Diese Metadaten-Fragmente und den Index jetzt veröffentlichen?', !!argv.yes)
+                            }
+                            if( confirmed ) {
+                                // the index is computed again now; without a question so far it must not be written unasked
+                                const confirmIndex = asked ? undefined : async () => confirmWrite('Den Metadaten-Index jetzt veröffentlichen?', !!argv.yes)
+                                const published = await fragmentRun.publish(store, fragments, { writtenPaths: writtenFragments, confirmIndex })
+                                publishedIndex = published.indexText
+                                const line = fragmentPlan.publishedLine(published.written, published.indexProblem)
+                                if( line !== null ) {
+                                    consola.success(line)
+                                }
+                                if( published.indexProblem ) {
+                                    consola.error(published.indexProblem)
+                                    process.exitCode = 1
+                                }
+                            }
+                            else {
+                                consola.info('Abgebrochen. Es wurden keine Metadaten-Fragmente veröffentlicht.')
+                                process.exitCode = 1
+                            }
+                        }
                         if( !argv.metadata ) {
-                            consola.info('Die Metadaten gehen mit --metadata.')
+                            consola.info('Die Dateien im alten Format (admin, allparzellen, eigentuemer, bezeichnungen und die Dateien je Gemeinde) gehen mit --metadata.')
                         }
                     }
                 }
@@ -417,7 +465,10 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                 runError = e
             }
 
-            const paths = tilejsonPlan.invalidationPaths({ tilejsonChanged, metadataPaths: dry ? (metadataResult ? metadataResult.changedPaths : []) : writtenMetadata })
+            const metadataPaths = dry
+                ? plannedFragments.concat(metadataResult ? metadataResult.changedPaths : [])
+                : writtenFragments.concat(writtenMetadata)
+            const paths = tilejsonPlan.invalidationPaths({ tilejsonChanged, metadataPaths })
             let invalidationError:Error|null = null
             if( dry ) {
                 if( !runError ) {
@@ -446,14 +497,20 @@ const parsedArgs = yargs.default(hideBin(process.argv))
             }
             else if( !dry && !runError && siteTilejson !== null ) {
                 const check = await siteCheck.checkSite({ serverUrl: store.config.serverUrl, expectedTilejsonText: siteTilejson, layers: tileLayers.LAYERS.map(l => l.name), tile: siteTile })
-                check.lines.forEach(line => {
-                    if( !check.ok ) { consola.error(line) }
-                    else if( check.stale && invalidationError ) { consola.warn('Die tilejson-Datei zeigt noch den alten Inhalt, weil die Auffrischung der Auslieferung fehlgeschlagen ist (siehe oben).') }
-                    else if( check.stale ) { consola.warn(line) }
-                    else { consola.success(line) }
-                })
-                if( !check.ok ) {
-                    process.exitCode = 1
+                const report = (result:siteCheck.SiteCheckResult, what:string) => {
+                    result.lines.forEach(line => {
+                        if( !result.ok ) { consola.error(line) }
+                        else if( result.stale && invalidationError ) { consola.warn(what + ' zeigt noch den alten Inhalt, weil die Auffrischung der Auslieferung fehlgeschlagen ist (siehe oben).') }
+                        else if( result.stale ) { consola.warn(line) }
+                        else { consola.success(line) }
+                    })
+                    if( !result.ok ) {
+                        process.exitCode = 1
+                    }
+                }
+                report(check, 'Die tilejson-Datei')
+                if( publishedIndex !== null ) {
+                    report(await siteCheck.checkIndex({ serverUrl: store.config.serverUrl, expected: fragmentPlan.indexEntries(publishedIndex) }), 'Der Metadaten-Index')
                 }
             }
         }

@@ -2,7 +2,7 @@ import { consola } from 'consola'
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from '@aws-sdk/client-s3'
 import { CreateInvalidationCommand } from '@aws-sdk/client-cloudfront'
 import * as accessCheck from '#services/publish/store/accessCheck'
-import { TILESET_PREFIX } from '#services/publish/store/objectKeys'
+import { METADATA_PREFIX, TILESET_PREFIX } from '#services/publish/store/objectKeys'
 import type { Store } from '#services/publish/store/s3Client'
 
 export const PROBE_FILE = '.publish-check'
@@ -128,6 +128,10 @@ export async function checkAccess(store:Store, kreise:string[]):Promise<AccessRe
         const name = 'Schreiben der Kreis-Übersicht ' + kreis
         const prefix = 'manifests/' + kreis + '/'
         probes.push({ name, what: 'Schreiben unter ' + prefix, run: () => checkWrite(store, name, prefix + PROBE_FILE, 'Schreiben unter ' + prefix) })
+        // metadata/index.json itself is never probed: a store that ignores the condition would empty it
+        const fragmentName = 'Schreiben der Metadaten-Fragmente ' + kreis
+        const fragmentPrefix = METADATA_PREFIX + kreis + '/'
+        probes.push({ name: fragmentName, what: 'Schreiben unter ' + fragmentPrefix, run: () => checkWrite(store, fragmentName, fragmentPrefix + PROBE_FILE, 'Schreiben unter ' + fragmentPrefix) })
     })
     probes.push({
         name: 'Auffrischen der Auslieferung (CloudFront)',

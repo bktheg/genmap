@@ -17,7 +17,8 @@ describe('publishPolicy', function () {
                     'arn:aws:s3:::b/parzellen_*', 'arn:aws:s3:::b/mutterrollen_*', 'arn:aws:s3:::b/haeuserbuch_*'] },
                 { Sid: 'MetadatenFragmenteLesen', Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::b/metadata/*' },
                 { Sid: 'AuflistenNurInDenBenutztenOrdnern', Effect: 'Allow', Action: 's3:ListBucket', Resource: 'arn:aws:s3:::b', Condition: { StringLike: { 's3:prefix': ['tilesets/kataster1826/*', 'manifests/*', 'metadata/*'] } } },
-                { Sid: 'AuslieferungAuffrischen', Effect: 'Allow', Action: 'cloudfront:CreateInvalidation', Resource: 'arn:aws:cloudfront::<ACCOUNT_ID>:distribution/D1' }
+                { Sid: 'AuslieferungAuffrischen', Effect: 'Allow', Action: 'cloudfront:CreateInvalidation', Resource: 'arn:aws:cloudfront::<ACCOUNT_ID>:distribution/D1' },
+                { Sid: 'EigeneMetadatenFragmente', Effect: 'Allow', Action: ['s3:GetObject', 's3:PutObject'], Resource: ['arn:aws:s3:::b/metadata/a/*', 'arn:aws:s3:::b/metadata/index.json'] }
             ]
         });
     });
@@ -28,6 +29,16 @@ describe('publishPolicy', function () {
         var ids = (text.match(/manifests\/([^\/*"]+)\/\*/g) || []).map(function (m) { return m.split('/')[1]; });
         expect(ids).to.deep.equal(['a', 'bb']);
         expect(text).to.not.contain('manifests/c');
+    });
+    it('grants writing only the own fragment folders and the index, never deleting under metadata/', function () {
+        var p = pol.buildPolicy({ validateIds: validateIds, bucket: 'b', distributionId: 'D', kreise: ['a', 'bb'] });
+        var own = p.Statement.filter(function (s) { return s.Sid === 'EigeneMetadatenFragmente'; })[0];
+        expect(own.Resource).to.deep.equal(['arn:aws:s3:::b/metadata/a/*', 'arn:aws:s3:::b/metadata/bb/*', 'arn:aws:s3:::b/metadata/index.json']);
+        p.Statement.forEach(function (s) {
+            if( [].concat(s.Action).indexOf('s3:DeleteObject') >= 0 ) {
+                expect(JSON.stringify(s.Resource)).to.not.contain('metadata');
+            }
+        });
     });
     it('rejects an empty Kreis list', function () {
         expect(function () { pol.buildPolicy({ validateIds: function (v) { return v; }, kreise: [] }); }).to.throw(/Mindestens eine Kreis-Id/);
