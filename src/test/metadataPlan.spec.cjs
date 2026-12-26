@@ -43,6 +43,5 @@ describe('metadataPlan', function () {
         expect(lines).to.include('… und 5 weitere (alle mit --verbose)');
         expect(lines.join('\n')).to.contain('unverändert u.json');
         expect(plan.formatPlan({ new: keys, changed: [], unchanged: ['u.json'] }, true).join('\n')).to.contain('unverändert u.json');
-        expect(plan.REMINDER).to.contain('Epic 4');
     });
 });

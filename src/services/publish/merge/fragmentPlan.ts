@@ -56,13 +56,22 @@ export function formatKreisPlan(plan:KreisPlan, verbose:boolean):string[] {
     return lines
 }
 
-// Success line of a real run, null if there is nothing to claim (the index problem is reported on its own)
-export function publishedLine(written:string[], indexProblem:string|null):string|null {
+// Success line of a real run, null if there is nothing to claim (the problem is reported on its own).
+// Keys outside metadata/ are files in the old format.
+export function publishedLine(written:string[], hasProblem:boolean):string|null {
     if( written.length === 0 ) {
-        return indexProblem === null ? 'Metadaten-Fragmente: nichts zu veröffentlichen, alles ist aktuell' : null
+        return hasProblem ? null : 'Metadaten: nichts zu veröffentlichen, alles ist aktuell'
     }
-    return 'Metadaten-Fragmente: ' + written.length + (written.length === 1 ? ' Datei' : ' Dateien') + ' veröffentlicht'
-        + (written.indexOf('metadata/index.json') >= 0 ? ' (einschließlich Index)' : '')
+    const legacy = written.filter(key => key.indexOf('metadata/') !== 0).length
+    const notes:string[] = []
+    if( legacy > 0 ) {
+        notes.push('davon ' + legacy + ' im alten Format, die die Webseite liest')
+    }
+    if( written.indexOf('metadata/index.json') >= 0 ) {
+        notes.push('einschließlich Index')
+    }
+    return (legacy > 0 ? 'Metadaten: ' : 'Metadaten-Fragmente: ') + written.length + (written.length === 1 ? ' Datei' : ' Dateien') + ' veröffentlicht'
+        + (notes.length > 0 ? ' (' + notes.join('; ') + ')' : '')
 }
 
 export function formatIndexState(state:metadataPlan.FileState|null):string {

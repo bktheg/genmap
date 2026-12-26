@@ -11,8 +11,6 @@ const NAME_PATTERN = /^[A-Za-z0-9_.-]+\.json$/
 const KNOWN_PATTERN = /^(?:(?:admin|allparzellen|bezeichnungen|eigentuemer)|(?:parzellen|mutterrollen|haeuserbuch)_[A-Za-z0-9_-]+)\.json$/
 const LIST_LIMIT = 20
 
-export const REMINDER = 'Hinweis: Die globalen Dateien (admin, allparzellen, bezeichnungen, eigentuemer) veröffentlicht vorerst nur eine Person, bis es Fragmente gibt (Epic 4).'
-
 export function byCodeUnit(a:string, b:string):number {
     return a < b ? -1 : a > b ? 1 : 0
 }

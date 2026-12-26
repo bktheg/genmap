@@ -90,8 +90,12 @@ describe('metadataAssemble', function () {
                 f: admin.f.map(function (e) { return Object.assign({}, e, { box: mf.toTwoPointBox(e.box) }); }).sort(function (a, b) { return a.g < b.g ? -1 : a.g > b.g ? 1 : a.n - b.n; })
             };
             var all = mf.gemeindeIdsOf(admin);
-            expect(JSON.parse(result['admin.json'])).to.deep.equal(JSON.parse(mf.serializeMetadata(normalised)));
-            expect(result['admin.json']).to.equal(mf.serializeMetadata(normalised));
+            // admin.json has the order of the live site (by names), the content is compared after sorting by id
+            var actual = JSON.parse(result['admin.json']);
+            ['k', 'b', 'g'].forEach(function (list) { actual[list].sort(function (a, b) { return a.i < b.i ? -1 : 1; }); });
+            actual.f.sort(function (a, b) { return a.g < b.g ? -1 : a.g > b.g ? 1 : a.n - b.n; });
+            expect(actual).to.deep.equal(JSON.parse(mf.serializeMetadata(normalised)));
+            expect(mf.serializeMetadata(actual)).to.equal(mf.serializeMetadata(normalised));
             expect(result['allparzellen.json']).to.equal(mf.serializeMetadata(mf.sliceAllParzellen(original.allparzellen, all)));
             expect(result['eigentuemer.json']).to.equal(mf.serializeMetadata(mf.sliceEigentuemer(original.eigentuemer, all)));
             expect(result['bezeichnungen.json']).to.equal(mf.serializeMetadata(mf.sliceBezeichnungen(original.bezeichnungen, all)));
@@ -104,11 +108,13 @@ describe('metadataAssemble', function () {
             admin.f.forEach(function (f) { expect(f.box).to.have.length(2); });
         });
 
-        it('should order by code unit, not by locale', function () {
+        it('should order admin.json like the live site and the other files by code unit', function () {
             var admin = JSON.parse(plain(ma.assemble(twoKreise(), 'legacy'))['admin.json']);
-            expect(admin.g.map(function (g) { return g.i; })).to.deep.equal(['xx', 'zeta', 'ärger']);
+            expect(admin.k.map(function (k) { return k.i; })).to.deep.equal(['k1', 'k2']);
+            expect(admin.b.map(function (b) { return b.i; })).to.deep.equal(['ba', 'bz', 'bx']);
+            expect(admin.g.map(function (g) { return g.i; })).to.deep.equal(['ärger', 'zeta', 'xx']);
             expect(Object.keys(JSON.parse(plain(ma.assemble(twoKreise(), 'legacy'))['allparzellen.json']))).to.deep.equal(['xx', 'zeta', 'ärger']);
-            expect(admin.f.map(function (f) { return f.g + f.n; })).to.deep.equal(['xx1', 'zeta2', 'zeta10']);
+            expect(admin.f.map(function (f) { return f.g + f.n; })).to.deep.equal(['zeta2', 'zeta10', 'xx1']);
         });
     });
 

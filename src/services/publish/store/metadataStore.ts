@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand } from '@aws-sdk/client-s3'
 import * as accessCheck from '#services/publish/store/accessCheck'
 import * as objectKeys from '#services/publish/store/objectKeys'
 import type { Store } from '#services/publish/store/s3Client'
@@ -8,6 +8,25 @@ export interface RemoteMetadata {
     etag:string
     sha256:string|null
     contentLength:number
+}
+
+// Keys under the prefix, relative to it. Listing instead of HEAD: a missing key can answer 403 (publishing-access.md).
+export async function listNames(store:Store, prefix:string):Promise<string[]> {
+    const names:string[] = []
+    let token:string|undefined
+    try {
+        do {
+            const response = await store.s3.send(new ListObjectsV2Command({ Bucket: store.config.publicBucket, Prefix: prefix, ContinuationToken: token }))
+            for( const entry of response.Contents || [] ) {
+                names.push(entry.Key.substring(prefix.length))
+            }
+            token = response.IsTruncated ? response.NextContinuationToken : undefined
+        } while( token )
+    }
+    catch( e ) {
+        throw new Error(accessCheck.describeReadFailure(prefix, e))
+    }
+    return names
 }
 
 // null if the object does not exist. A 403 is NOT "missing" (S3 answers 403 for a missing key without ListBucket).

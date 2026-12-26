@@ -78,7 +78,8 @@ export function buildPolicy(input:PolicyInput):any {
                 Effect: 'Allow',
                 Action: 's3:ListBucket',
                 Resource: arn,
-                Condition: { StringLike: { 's3:prefix': ['tilesets/kataster1826/*', 'manifests/*', 'metadata/*'] } }
+                Condition: { StringLike: { 's3:prefix': ['tilesets/kataster1826/*', 'manifests/*', 'metadata/*',
+                    'admin.json', 'allparzellen.json', 'eigentuemer.json', 'bezeichnungen.json', 'parzellen_*', 'mutterrollen_*', 'haeuserbuch_*'] } }
             },
             {
                 Sid: 'AuslieferungAuffrischen',

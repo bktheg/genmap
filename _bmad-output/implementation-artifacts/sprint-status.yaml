@@ -78,5 +78,5 @@ development_status:
   4-2-per-kreis-metadata-fragments: done
   4-3-assemble-the-global-metadata-files-from-fragments: done
   4-4-publish-fragments-and-assembled-files-with-delta-upload: done
-  4-5-old-and-new-format-side-by-side-until-the-frontend-has-switched: backlog
+  4-5-old-and-new-format-side-by-side-until-the-frontend-has-switched: done
   epic-4-retrospective: optional

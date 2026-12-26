@@ -1,6 +1,7 @@
 import * as tilejsonPlan from '#services/publish/merge/tilejsonPlan'
 import * as tileCodec from '#services/publish/merge/tileCodec'
 import * as fragmentPlan from '#services/publish/merge/fragmentPlan'
+import * as legacyPlan from '#services/publish/merge/legacyPlan'
 import * as objectKeys from '#services/publish/store/objectKeys'
 
 // Node 24 has a global fetch; the project's lib setting does not know it.
@@ -130,4 +131,24 @@ export async function checkIndex(options:{ serverUrl:string, expected:fragmentPl
         return { ok: true, stale: true, lines: ['Der Metadaten-Index ist erreichbar, zeigt aber noch den alten Stand. Die Auffrischung der Auslieferung läuft möglicherweise noch, bitte in einigen Minuten erneut prüfen.'] }
     }
     return { ok: true, stale: false, lines: ['Die Webseite sieht den Metadaten-Index: ' + url + ' nennt alle veröffentlichten Kreise mit aktuellem Stand.'] }
+}
+
+// Read-only check of the root admin.json through the public address; never throws.
+export async function checkAdmin(options:{ serverUrl:string, expected:string, timeoutMs?:number }):Promise<SiteCheckResult> {
+    const url = options.serverUrl + '/' + legacyPlan.ADMIN_FILE
+    let evaluation:{ problems:string[], stale:boolean }
+    try {
+        const response = await get(url, options.timeoutMs || 15000)
+        evaluation = legacyPlan.evaluateAdmin({ status: response.status, text: response.body.toString('utf-8') }, options.expected)
+    }
+    catch( e ) {
+        evaluation = { problems: [networkProblem(url, e)], stale: false }
+    }
+    if( evaluation.problems.length > 0 ) {
+        return { ok: false, stale: false, lines: ['Die Webseite sieht admin.json möglicherweise nicht (' + url + '):'].concat(evaluation.problems) }
+    }
+    if( evaluation.stale ) {
+        return { ok: true, stale: true, lines: ['admin.json ist erreichbar, zeigt aber noch den alten Stand. Die Auffrischung der Auslieferung läuft möglicherweise noch, bitte in einigen Minuten erneut prüfen.'] }
+    }
+    return { ok: true, stale: false, lines: ['Die Webseite sieht die neue admin.json: ' + url] }
 }

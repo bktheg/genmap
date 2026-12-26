@@ -26,6 +26,8 @@ import * as manifestDiff from '#services/publish/merge/manifestDiff'
 import * as publishRun from '#services/publish/merge/publishRun'
 import * as metadataRun from '#services/publish/merge/metadataRun'
 import * as fragmentRun from '#services/publish/merge/fragmentRun'
+import * as legacyPlan from '#services/publish/merge/legacyPlan'
+import * as legacyRun from '#services/publish/merge/legacyRun'
 import * as fragmentPlan from '#services/publish/merge/fragmentPlan'
 import * as metadataAssemble from '#services/publish/merge/metadataAssemble'
 import * as fragmentSource from '#services/publish/merge/fragmentSource'
@@ -312,7 +314,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         process.exitCode = 1
     }
 })
-.command('publish [kreise]', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise (Kacheln und Metadaten-Fragmente mit Index) und/oder mit --metadata die Metadaten-Dateien im alten Format (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
+.command('publish [kreise]', 'Veröffentlicht den lokalen Beitrag eines oder mehrerer Kreise (Kacheln, Metadaten-Fragmente und daraus die Dateien, die die Webseite liest) oder ohne Kreise mit --metadata die Dateien aus out_metadata (mit --dry-run nur Vergleich, nichts wird geschrieben)', (yargs) => {
     return yargs
         .positional('kreise', {
             type: 'string',
@@ -320,7 +322,11 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         })
         .option('metadata', {
             type: 'boolean',
-            description: 'Veröffentlicht die Dateien aus KATASTER_PATH/out_metadata, nur geänderte werden hochgeladen'
+            description: 'Nur ohne Kreise: veröffentlicht die Dateien aus KATASTER_PATH/out_metadata, nur geänderte werden hochgeladen'
+        })
+        .option('metadata-format', {
+            type: 'string',
+            description: 'Was aus den Metadaten-Fragmenten erzeugt wird: legacy (altes Format, liest die Webseite), v2 (nur metadata/index.json) oder both (Standard)'
         })
         .option('dry-run', {
             type: 'boolean',
@@ -334,8 +340,19 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     setLogLevel(argv.verbose)
     try {
         if( !argv.kreise && !argv.metadata ) {
-            throw new Error('Bitte Kreis-Id(s) angeben und/oder --metadata verwenden, zum Beispiel: genmap publish dortmund --metadata')
+            throw new Error('Bitte Kreis-Id(s) angeben oder --metadata verwenden, zum Beispiel: genmap publish dortmund')
         }
+        if( argv.kreise && argv.metadata ) {
+            throw new Error('--metadata kann nicht zusammen mit Kreisen verwendet werden: die Dateien im alten Format schreibt "genmap publish <kreise>" selbst. Es wurde nichts veröffentlicht.')
+        }
+        const formatOption = argv.metadataFormat as unknown
+        if( formatOption !== undefined && !argv.kreise ) {
+            throw new Error('--metadata-format ist nur zusammen mit Kreisen möglich. Es wurde nichts veröffentlicht.')
+        }
+        if( formatOption !== undefined && ['legacy', 'v2', 'both'].indexOf(formatOption as string) < 0 ) {
+            throw new Error('--metadata-format darf nur einmal angegeben werden und muss legacy, v2 oder both sein. Es wurde nichts veröffentlicht.')
+        }
+        const format = (formatOption || 'both') as 'legacy'|'v2'|'both'
         const kreise = argv.kreise ? publishConfig.validateKreisIds(argv.kreise as string) : []
         const dry = !!argv.dryRun
         const baseDir = dryRun.defaultBaseDir()
@@ -363,7 +380,14 @@ const parsedArgs = yargs.default(hideBin(process.argv))
             const writtenFragments:string[] = []
             let plannedFragments:string[] = []
             let publishedIndex:string|null = null
+            let publishedAdmin:string|null = null
+            const onAdminWritten = (text:string) => { publishedAdmin = text }
+            const confirmLoss = legacyRun.lossQuestion(() => !!process.stdin.isTTY, question => askYesNo(question), line => consola.warn(line))
+            let backup:legacyRun.RootBackup|undefined
             try {
+                if( !dry && process.env.KATASTER_PATH ) {
+                    backup = legacyRun.createBackup(legacyRun.defaultBackupRoot())
+                }
                 if( kreise.length > 0 ) {
                     consola.start(dry ? 'Vergleiche Beitrag mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Beitrag mit dem veröffentlichten Stand')
                     const results = await dryRun.dryRun(store, kreise, baseDir)
@@ -371,7 +395,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                     // read only; damaged or clashing own fragments abort here, before anything is written
                     const gemeinden:{ [kreis:string]:string[] } = {}
                     results.forEach(r => { gemeinden[r.kreis] = r.local.gemeinden.map(g => g.id) })
-                    const fragments = await fragmentRun.prepare(store, { kreise, dir: assembleRun.localFragmentDir(process.env.KATASTER_PATH), gemeinden })
+                    const fragments = await fragmentRun.prepare(store, { kreise, dir: assembleRun.localFragmentDir(process.env.KATASTER_PATH), gemeinden, format })
                     const total = { new: 0, changed: 0, unchanged: 0, removed: 0 }
                     for( const result of results ) {
                         const lines = manifestDiff.formatDiff(result.kreis, result.diff, !!argv.verbose)
@@ -394,8 +418,8 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                         tilejsonChanged = plan.state !== 'unchanged'
                         if( fragments ) {
                             fragmentRun.planLines(fragments, !!argv.verbose).forEach(line => consola.log(line))
-                            if( fragments.indexProblem ) {
-                                consola.warn(fragments.indexProblem)
+                            if( fragments.problem ) {
+                                consola.warn(fragments.problem)
                             }
                             plannedFragments = fragmentRun.changedPaths(fragments)
                         }
@@ -418,47 +442,54 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                         siteTile = tilejsonPlan.pickCheckTile(run.writtenTiles.filter(t => published[t]), results.reduce((all:string[], r) => all.concat(Object.keys(r.local.tiles)), []))
                         if( fragments ) {
                             fragmentRun.planLines(fragments, !!argv.verbose).forEach(line => consola.log(line))
-                            if( fragments.indexProblem ) {
-                                consola.warn(fragments.indexProblem)
+                            if( fragments.problem ) {
+                                consola.warn(fragments.problem)
                             }
+                            const liveWarning = 'Achtung: dabei werden Dateien überschrieben, die die Live-Webseite liest. '
+                            const indexText = format === 'legacy' ? '' : ' und den Index'
                             let confirmed = true
                             const asked = fragmentRun.hasChanges(fragments)
                             if( asked ) {
                                 if( !argv.yes ) {
-                                    consola.info('Ohne --yes wird für die Metadaten-Fragmente gesondert nachgefragt.')
+                                    consola.info('Ohne --yes wird für die Metadaten gesondert nachgefragt.')
                                 }
-                                confirmed = await confirmWrite('Diese Metadaten-Fragmente und den Index jetzt veröffentlichen?', !!argv.yes)
+                                const question = fragmentRun.changesLive(fragments)
+                                    ? liveWarning + 'Diese Metadaten-Fragmente, die Dateien im alten Format' + indexText + ' jetzt veröffentlichen?'
+                                    : 'Diese Metadaten-Fragmente' + indexText + ' jetzt veröffentlichen?'
+                                confirmed = await confirmWrite(question, !!argv.yes)
                             }
                             if( confirmed ) {
-                                // the index is computed again now; without a question so far it must not be written unasked
-                                const confirmIndex = asked ? undefined : async () => confirmWrite('Den Metadaten-Index jetzt veröffentlichen?', !!argv.yes)
-                                const published = await fragmentRun.publish(store, fragments, { writtenPaths: writtenFragments, confirmIndex })
+                                // everything is computed again now; what was not part of the question must not be written unasked
+                                const approved = asked ? fragmentRun.plannedAssembled(fragments) : []
+                                const confirmAssembled = async (keys:string[]) => confirmWrite(keys.some(legacyPlan.isGlobalFile)
+                                    ? liveWarning + 'Die neu berechneten globalen Dateien jetzt veröffentlichen?'
+                                    : 'Den Metadaten-Index jetzt veröffentlichen?', !!argv.yes)
+                                const published = await fragmentRun.publish(store, fragments, { writtenPaths: writtenFragments, backup, approved, confirmAssembled, confirmLoss, onAdminWritten })
                                 publishedIndex = published.indexText
-                                const line = fragmentPlan.publishedLine(published.written, published.indexProblem)
+                                const line = fragmentPlan.publishedLine(published.written, published.problems.length > 0)
                                 if( line !== null ) {
                                     consola.success(line)
                                 }
-                                if( published.indexProblem ) {
-                                    consola.error(published.indexProblem)
+                                published.problems.forEach(problem => {
+                                    consola.error(problem)
                                     process.exitCode = 1
-                                }
+                                })
                             }
                             else {
-                                consola.info('Abgebrochen. Es wurden keine Metadaten-Fragmente veröffentlicht.')
+                                consola.info('Abgebrochen. Es wurden keine Metadaten veröffentlicht.')
                                 process.exitCode = 1
                             }
-                        }
-                        if( !argv.metadata ) {
-                            consola.info('Die Dateien im alten Format (admin, allparzellen, eigentuemer, bezeichnungen und die Dateien je Gemeinde) gehen mit --metadata.')
                         }
                     }
                 }
                 if( metadataDir ) {
                     consola.start(dry ? 'Vergleiche Metadaten mit dem veröffentlichten Stand (nichts wird geschrieben)' : 'Vergleiche Metadaten mit dem veröffentlichten Stand')
-                    if( kreise.length > 0 && !dry && !argv.yes ) {
-                        consola.info('Ohne --yes wird für die Kacheln und für die Metadaten je einmal nachgefragt.')
+                    const question = 'Achtung: dabei werden Dateien überschrieben, die die Live-Webseite liest. Diese Metadaten-Dateien jetzt veröffentlichen?'
+                    metadataResult = await metadataRun.publishMetadata(store, { dir: metadataDir, dryRun: dry, verbose: !!argv.verbose, writtenPaths: writtenMetadata, backup, confirm: confirmWith(question), confirmLoss, onAdminWritten })
+                    if( metadataResult.problem ) {
+                        consola.error(metadataResult.problem)
+                        process.exitCode = 1
                     }
-                    metadataResult = await metadataRun.publishMetadata(store, { dir: metadataDir, dryRun: dry, verbose: !!argv.verbose, writtenPaths: writtenMetadata, confirm: confirmWith('Diese Metadaten-Dateien jetzt veröffentlichen?') })
                 }
             }
             catch( e ) {
@@ -492,11 +523,13 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                 consola.error(invalidationError.message)
                 process.exitCode = 1
             }
-            if( !dry && !runError && siteTilejson !== null && store.config.s3Endpoint ) {
+            if( backup && backup.dir() ) {
+                consola.info('Sicherung der überschriebenen Dateien im alten Format: ' + backup.dir() + ' (bleibt bestehen, bis Sie den Ordner löschen)')
+            }
+            if( !dry && ((!runError && siteTilejson !== null) || publishedAdmin !== null) && store.config.s3Endpoint ) {
                 consola.info('S3_ENDPOINT ist gesetzt: die Webseite wird nicht geprüft (sie liest nicht aus dem Test-Speicher).')
             }
-            else if( !dry && !runError && siteTilejson !== null ) {
-                const check = await siteCheck.checkSite({ serverUrl: store.config.serverUrl, expectedTilejsonText: siteTilejson, layers: tileLayers.LAYERS.map(l => l.name), tile: siteTile })
+            else if( !dry ) {
                 const report = (result:siteCheck.SiteCheckResult, what:string) => {
                     result.lines.forEach(line => {
                         if( !result.ok ) { consola.error(line) }
@@ -508,9 +541,14 @@ const parsedArgs = yargs.default(hideBin(process.argv))
                         process.exitCode = 1
                     }
                 }
-                report(check, 'Die tilejson-Datei')
-                if( publishedIndex !== null ) {
-                    report(await siteCheck.checkIndex({ serverUrl: store.config.serverUrl, expected: fragmentPlan.indexEntries(publishedIndex) }), 'Der Metadaten-Index')
+                if( !runError && siteTilejson !== null ) {
+                    report(await siteCheck.checkSite({ serverUrl: store.config.serverUrl, expectedTilejsonText: siteTilejson, layers: tileLayers.LAYERS.map(l => l.name), tile: siteTile }), 'Die tilejson-Datei')
+                    if( publishedIndex !== null ) {
+                        report(await siteCheck.checkIndex({ serverUrl: store.config.serverUrl, expected: fragmentPlan.indexEntries(publishedIndex) }), 'Der Metadaten-Index')
+                    }
+                }
+                if( publishedAdmin !== null ) {
+                    report(await siteCheck.checkAdmin({ serverUrl: store.config.serverUrl, expected: publishedAdmin }), 'admin.json')
                 }
             }
         }

@@ -90,7 +90,7 @@ describe('fragmentRun', function () {
     });
 
     function options(kreise) {
-        return { kreise: kreise || ['k1'], dir: path.join(base, 'out_metadata_kreise'), gemeinden: GEMEINDEN };
+        return { kreise: kreise || ['k1'], dir: path.join(base, 'out_metadata_kreise'), gemeinden: GEMEINDEN, format: 'v2' };
     }
     function puts() { return s3.calls.filter(function (c) { return c.name === 'PutObjectCommand'; }); }
     async function publishOnce(extra) {
@@ -113,7 +113,7 @@ describe('fragmentRun', function () {
         expect(puts()).to.have.length(7);
         expect(puts().every(function (c) { return c.ifNoneMatch === '*'; })).to.equal(true);
         expect(first.paths).to.deep.equal(puts().map(function (c) { return '/' + c.key; }));
-        expect(first.result.indexProblem).to.equal(null);
+        expect(first.result.problems).to.deep.equal([]);
         expect(indexOfStore().s).to.deep.equal([{ k: 'k1', p: 'metadata/k1/', h: sha(fs.readFileSync(path.join(dirOf(base, 'k1'), 'admin.json'))) }]);
         expect(run.changedPaths(first.prepared).slice().sort()).to.deep.equal(first.paths.slice().sort());
     });
@@ -234,7 +234,7 @@ describe('fragmentRun', function () {
         var out = await publishOnce();
         expect(out.prepared.indexState).to.equal(null);
         expect(out.result.indexText).to.equal(null);
-        expect(out.result.indexProblem).to.contain('"k2"').and.to.contain('später wiederholen');
+        expect(out.result.problems.join()).to.contain('"k2"').and.to.contain('später wiederholen');
         expect(s3.objects.has('metadata/k1/manifest.json')).to.equal(true);
         expect(s3.objects.has(keys.METADATA_INDEX_KEY)).to.equal(false);
     });
@@ -243,7 +243,7 @@ describe('fragmentRun', function () {
         publishFolder(s3, other, 'k2');
         s3.objects.delete('metadata/k2/manifest.json');
         var out = await publishOnce();
-        expect(out.result.indexProblem).to.equal(null);
+        expect(out.result.problems).to.deep.equal([]);
         expect(indexOfStore().s.map(function (e) { return e.k; })).to.deep.equal(['k1']);
     });
 
@@ -255,7 +255,7 @@ describe('fragmentRun', function () {
                 s3.put(keys.METADATA_INDEX_KEY, Buffer.from('{"s":[]}'), {});
             }
         } });
-        expect(out.result.indexProblem).to.equal(null);
+        expect(out.result.problems).to.deep.equal([]);
         expect(indexOfStore().s.map(function (e) { return e.k; })).to.deep.equal(['k1', 'k3']);
     });
 
@@ -307,7 +307,7 @@ describe('fragmentRun', function () {
         publishFolder(s3, other, 'k2');
         s3.put('metadata/k2/admin.json', Buffer.from('{}'), {});
         var prepared = await run.prepare(store, options());
-        expect(prepared.indexProblem).to.contain('lässt sich derzeit nicht berechnen').and.to.contain('nicht geprüft');
+        expect(prepared.problem).to.contain('lässt sich derzeit nicht berechnen').and.to.contain('nicht geprüft');
     });
 
     it('should say that the index was not written if other Kreise clash with each other', async function () {
@@ -316,21 +316,21 @@ describe('fragmentRun', function () {
         publishFolder(s3, other, 'k2');
         publishFolder(s3, other, 'k3');
         var out = await publishOnce();
-        expect(out.result.indexProblem).to.contain('Der Metadaten-Index wurde nicht geschrieben').and.to.contain('"bx"');
+        expect(out.result.problems.join()).to.contain('Der Metadaten-Index wurde nicht geschrieben').and.to.contain('"bx"');
     });
 
     it('should ask before writing the index and leave it alone on no', async function () {
         var asked = 0;
-        var out = await publishOnce({ confirmIndex: async function () { asked++; return false; } });
+        var out = await publishOnce({ confirmAssembled: async function () { asked++; return false; } });
         expect(asked).to.equal(1);
-        expect(out.result.indexProblem).to.contain('abgebrochen');
+        expect(out.result.problems.join()).to.contain('abgebrochen');
         expect(s3.objects.has(keys.METADATA_INDEX_KEY)).to.equal(false);
     });
 
     it('should not ask if the index is unchanged', async function () {
         await publishOnce();
         var asked = 0;
-        await publishOnce({ confirmIndex: async function () { asked++; return true; } });
+        await publishOnce({ confirmAssembled: async function () { asked++; return true; } });
         expect(asked).to.equal(0);
     });
 
@@ -362,10 +362,11 @@ describe('fragmentRun', function () {
 
     describe('success line', function () {
         it('should name the index only if it was written', function () {
-            expect(plan.publishedLine(['metadata/k1/admin.json', 'metadata/index.json'], null)).to.contain('2 Dateien').and.to.contain('einschließlich Index');
-            expect(plan.publishedLine(['metadata/k1/admin.json'], 'x')).to.equal('Metadaten-Fragmente: 1 Datei veröffentlicht');
-            expect(plan.publishedLine([], null)).to.contain('nichts zu veröffentlichen');
-            expect(plan.publishedLine([], 'x')).to.equal(null);
+            expect(plan.publishedLine(['metadata/k1/admin.json', 'metadata/index.json'], false)).to.contain('2 Dateien').and.to.contain('einschließlich Index');
+            expect(plan.publishedLine(['metadata/k1/admin.json'], true)).to.equal('Metadaten-Fragmente: 1 Datei veröffentlicht');
+            expect(plan.publishedLine(['metadata/k1/admin.json', 'admin.json'], false)).to.contain('davon 1 im alten Format').and.to.not.contain('Index');
+            expect(plan.publishedLine([], false)).to.contain('nichts zu veröffentlichen');
+            expect(plan.publishedLine([], true)).to.equal(null);
         });
     });
 

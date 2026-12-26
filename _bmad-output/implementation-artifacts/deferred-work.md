@@ -124,3 +124,7 @@ Pre-existing issues surfaced incidentally during story reviews, not caused by th
 ## Deferred from: code review of story-4.4 (2026-12-26)
 
 - `tilejsonPlan.invalidationPaths` collapses to one wildcard per Kreis folder; a run with more than about 15 Kreise could exceed the CloudFront limit for wildcard invalidations (limit quoted from memory, check the AWS docs).
+
+## Deferred from: code review of 4-5-old-and-new-format-side-by-side-until-the-frontend-has-switched.md (2026-12-26)
+
+- The loss check before writing the global files covers only Gemeinden and Fluren of `admin.json`; empty or truncated `eigentuemer`, `allparzellen` or `bezeichnungen` of a Kreis would replace the live content without a separate question (`merge/legacyPlan.ts` `lostContent`). Goes beyond AC 6.

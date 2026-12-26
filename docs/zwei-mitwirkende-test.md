@@ -6,7 +6,7 @@ Zwei Mitwirkende mit getrennten Datenbanken (A hat nur Kreis `dortmund`, B nur K
 
 Der Test läuft vollständig lokal: gegen S3Mock (ein S3-kompatibler Test-Speicher in einem Container) und gegen drei Kopien der lokalen Datenbank. Der echte Speicher, CloudFront und die Webseite werden nie angesprochen. Die Werte aus der `.env` für AWS werden nicht gelesen. Aus der `.env` nimmt der Test nur `PGUSER`, `PGPASSWORD`, `PGHOST`, `PGPORT` und `KATASTER_PATH`, und das auch nur, wenn sie nicht schon im Computer gesetzt sind.
 
-Die Metadaten-Dateien (`--metadata`) gehören nicht zum Test. Sie sind bis Epic 4 ganze Dateien, die nur eine Person veröffentlicht.
+Die Metadaten gehören nicht zum Test: verglichen werden nur Kacheln und Kreis-Übersichten. `publish <kreise>` baut die Metadaten-Dateien aus den Fragmenten aller Kreise zusammen, das prüfen die Tests in `src/test/`.
 
 ## Was der Test im Einzelnen tut
 

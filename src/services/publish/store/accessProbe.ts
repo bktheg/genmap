@@ -82,6 +82,16 @@ async function checkWrite(store:Store, name:string, key:string, what:string):Pro
     }
 }
 
+// The files in the old format at the bucket root: listing each of them (nothing is read or changed)
+const LEGACY_PREFIXES = ['admin.json', 'allparzellen.json', 'eigentuemer.json', 'bezeichnungen.json', 'parzellen_', 'mutterrollen_', 'haeuserbuch_']
+
+async function checkLegacyList(store:Store, name:string):Promise<AccessCheckResult> {
+    for( const prefix of LEGACY_PREFIXES ) {
+        await store.s3.send(new ListObjectsV2Command({ Bucket: store.config.publicBucket, Prefix: prefix, MaxKeys: 1 }))
+    }
+    return { name, ok: true, message: 'ok' }
+}
+
 async function checkInvalidation(store:Store):Promise<AccessCheckResult> {
     const name = 'Auffrischen der Auslieferung (CloudFront)'
     try {
@@ -133,6 +143,14 @@ export async function checkAccess(store:Store, kreise:string[]):Promise<AccessRe
         const fragmentPrefix = METADATA_PREFIX + kreis + '/'
         probes.push({ name: fragmentName, what: 'Schreiben unter ' + fragmentPrefix, run: () => checkWrite(store, fragmentName, fragmentPrefix + PROBE_FILE, 'Schreiben unter ' + fragmentPrefix) })
     })
+    if( kreise.length > 0 ) {
+        const listName = 'Auflisten der Dateien im alten Format'
+        probes.push({ name: listName, what: 'Auflisten der Dateien im alten Format', run: () => checkLegacyList(store, listName) })
+        // never probe a real file name
+        const writeName = 'Schreiben der Dateien im alten Format'
+        const probeKey = 'parzellen_' + PROBE_FILE
+        probes.push({ name: writeName, what: 'Schreiben unter parzellen_', run: () => checkWrite(store, writeName, probeKey, 'Schreiben unter parzellen_') })
+    }
     probes.push({
         name: 'Auffrischen der Auslieferung (CloudFront)',
         what: 'Auffrischen der Auslieferung (CloudFront)',

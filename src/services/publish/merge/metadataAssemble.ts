@@ -4,6 +4,7 @@ import * as objectKeys from '#services/publish/store/objectKeys'
 
 // Pure: builds the global metadata files from the fragments of all Kreise (docs/metadata-format-v2.md, Option C).
 // No file system, no AWS. Every order is a code unit order (AD-5): the result depends only on the fragment content.
+// The legacy admin.json is sorted by (folded) names, because the live website shows it in file order.
 
 export type AssembleFormat = 'legacy' | 'v2' | 'both'
 
@@ -202,6 +203,51 @@ function unionAdmin(fragments:KreisFragment[]):metadataFragments.LegacyExports['
     return { k, b, g, f }
 }
 
+const FOLDED:{ [c:string]:string } = { 'ä': 'a', 'ö': 'o', 'ü': 'u', 'ß': 'ss' }
+
+// Machine independent replacement for localeCompare: no locale API
+export function foldName(name:any):string {
+    return String(name == null ? '' : name).toLowerCase().replace(/[äöüß]/g, c => FOLDED[c])
+}
+
+type SortKey = (string|number)[]
+
+function sortByKey<T>(entries:T[], keyOf:(entry:T) => SortKey):T[] {
+    const keyed = entries.map(entry => ({ entry, key: keyOf(entry) }))
+    keyed.sort((x, y) => {
+        for( let i = 0; i < x.key.length; i++ ) {
+            const a = x.key[i]
+            const b = y.key[i]
+            const diff = typeof a === 'number' && typeof b === 'number' ? a - b : compare(String(a), String(b))
+            if( diff !== 0 ) {
+                return diff
+            }
+        }
+        return byContent(x.entry, y.entry)
+    })
+    return keyed.map(k => k.entry)
+}
+
+// The order of metadataJsonWriter.ts: k by name; b by Kreis id, name; g by Kreis name, Buergermeisterei name, name;
+// f by Kreis name, Buergermeisterei name, Gemeinde name, Flur number. Ties by id.
+export function sortAdminLikeLive(admin:metadataFragments.LegacyExports['admin']):metadataFragments.LegacyExports['admin'] {
+    const byId = (entries:any[]) => new Map<string, any>(entries.map(e => [e.i, e]))
+    const kreise = byId(admin.k)
+    const buergermeistereien = byId(admin.b)
+    const gemeinden = byId(admin.g)
+    const kreisName = (b:any) => foldName(b && kreise.get(b.k) && kreise.get(b.k).n)
+    const gemeindeKey = (g:any):SortKey => {
+        const b = g && buergermeistereien.get(g.b)
+        return [kreisName(b), foldName(b && b.n), foldName(g && g.n), g ? g.i : '']
+    }
+    return {
+        k: sortByKey(admin.k as any[], k => [foldName(k.n), k.i]),
+        b: sortByKey(admin.b as any[], b => [foldName(b.k), b.k, foldName(b.n), b.i]),
+        g: sortByKey(admin.g as any[], g => gemeindeKey(g)),
+        f: sortByKey(admin.f as any[], f => gemeindeKey(gemeinden.get(f.g)).concat(Number(f.n), String(f.n)))
+    }
+}
+
 // The index of v2 (D1): { k, b, g, f, s }. s lists the Kreise with the folder and the hash of their admin.json.
 function buildIndex(fragments:KreisFragment[], admin:metadataFragments.LegacyExports['admin']):any {
     const s = fragments.map(f => {
@@ -244,7 +290,7 @@ export function assemble(input:KreisFragment[], format:AssembleFormat):Map<strin
         const allparzellen = Object.assign({}, ...fragments.map(f => f.allparzellen))
         const eigentuemer = Object.assign({}, ...fragments.map(f => f.eigentuemer))
         const bezeichnungen = [].concat(...fragments.map(f => f.bezeichnungen))
-        result.set(objectKeys.metadataKey('admin.json'), metadataFragments.serializeMetadata(admin))
+        result.set(objectKeys.metadataKey('admin.json'), metadataFragments.serializeMetadata(sortAdminLikeLive(admin)))
         result.set(objectKeys.metadataKey('allparzellen.json'), metadataFragments.serializeMetadata(metadataFragments.sliceAllParzellen(allparzellen, all)))
         result.set(objectKeys.metadataKey('eigentuemer.json'), metadataFragments.serializeMetadata(metadataFragments.sliceEigentuemer(eigentuemer, all)))
         result.set(objectKeys.metadataKey('bezeichnungen.json'), metadataFragments.serializeMetadata(metadataFragments.sliceBezeichnungen(bezeichnungen, all)))

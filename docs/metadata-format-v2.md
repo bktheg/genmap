@@ -189,7 +189,7 @@ The maintainer must be able to upload and test v2 while the live website keeps r
 2. **v2-only publish is a pure addition.** `--metadata-format=v2` (Story 4.5) uploads only `metadata/…` and invalidates only `/metadata/*` paths; it changes no byte the live site reads. `legacy` and `both` keep writing the root files, assembled from the fragments, equal to what the live site reads.
 3. **No coupling in content.** The v2 files carry the same data as the legacy ones (same ids, same keys, section 6 only drops unused fields), so a test against v2 shows what the live site will show after the switch.
 4. **A separate local build of the frontend reads v2; production is not touched.** The legacy reader stays the default; v2 is opt-in (change 9 in section 7), so a local build or a test deployment can point at v2 while `dortmund1826` in production is untouched. Reading from the production CloudFront is read-only and harmless; the upload of v2 objects is a write to production and, per the live-website rule, is done only after explicit confirmation.
-5. **The genmap upload is testable on its own, before the frontend is migrated** (maintainer, 2026-12-09). The v2 side of genmap must be usable end to end without any frontend change: `genmap metadata` (v2 fragments locally), `genmap publish <kreise> --metadata --metadata-format=v2 --dry-run` (plan: new/changed/unchanged per Kreis, writes nothing), the real v2-only upload, and the read-back check after writing (as `publish --metadata` does today per file). First against a local test store (`S3_ENDPOINT`, see `zwei-mitwirkende-test.md`), then against production. The v2 upload can be repeated at will: a re-run uploads only what changed (delta by SHA-256) and v2 objects nobody reads cannot break the live site. Consequence for 4.4/4.5: the v2 path must not depend on the legacy files being present or published in the same run.
+5. **The genmap upload is testable on its own, before the frontend is migrated** (maintainer, 2026-12-09). The v2 side of genmap must be usable end to end without any frontend change: `genmap metadata` (v2 fragments locally), `genmap publish <kreise> --metadata-format=v2 --dry-run` (plan: new/changed/unchanged per Kreis, writes nothing), the real v2-only upload, and the read-back check after writing (per file). First against a local test store (`S3_ENDPOINT`, see `zwei-mitwirkende-test.md`), then against production. The v2 upload can be repeated at will: a re-run uploads only what changed (delta by SHA-256) and v2 objects nobody reads cannot break the live site. Consequence for 4.4/4.5: the v2 path must not depend on the legacy files being present or published in the same run.
 6. **Retiring legacy is a separate, later, manual step** (Story 4.5): genmap never deletes legacy keys.
 
 ## 6. Fields to remove or shrink (AC 3)
@@ -265,7 +265,17 @@ Numbered so they can be copied into an issue. All refer to HEAD `5ebe01d`.
 - **Index:** `metadata/index.json` = `assemble(fragments, 'v2')` of the local fragments of the requested Kreise and the published ones of all others, written conditionally (3 attempts). If another Kreis' published fragment cannot be verified, the index is not written (exit code 1).
 - **Invalidation:** only written paths; more than 50 under one Kreis become `/metadata/<kreis>/*`.
 - **Nothing is deleted:** objects without local counterpart are listed as "nicht mehr erzeugt".
-- **Legacy files:** assembled root files and `--metadata-format` are Story 4.5; `--metadata` is unchanged.
+- **Legacy files:** see "Legacy files (Story 4.5)" below.
+
+### Legacy files (Story 4.5)
+
+`genmap publish <kreise> [--metadata-format=legacy|v2|both]`, default `both`. The fragments are uploaded in every format.
+
+- `legacy`/`both` write the root files: the four global files assembled from all Kreise, the per-Gemeinde files of the requested Kreise as fragment bytes. `admin.json` is ordered by names like the old writer (lower case, umlauts folded, no locale API); the index keeps its id order.
+- Global files and index are written conditionally in one retry loop; per-Gemeinde files abort on a conflict.
+- Content that would disappear from the published `admin.json` needs a separate confirmation; if the global files are blocked (that question declined, live `admin.json` unreadable, another Kreis unverifiable, id clash), no root file at all is written; every overwritten root file is saved to `out_backup_metadata/<run>/` first.
+- `--metadata` (without Kreise) stays as the fallback that uploads `out_metadata/`; together with Kreise it is rejected.
+- Migration and restore: `publishing-access.md`.
 
 ---
 
