@@ -20,6 +20,37 @@ export function loadExcelsInPath(path:string, loadCallback:(path:string,file:str
     }
 }
 
+// "do." (dito) steht für den Inhalt der Zelle darüber. Ersetzt von oben nach unten, sodass auch Ketten aufgelöst werden.
+// Zellen mit "gestrichen" werden dabei übersprungen. Liefert die Zellen mit "do.", über denen kein Inhalt steht
+// (erste Inhaltszeile oder leere Zelle), diese bleiben unverändert.
+export function resolveDitto(sheet:XLSX.WorkSheet, firstDataRow:number):string[] {
+    const unresolved:string[] = [];
+    if( !sheet['!ref'] ) {
+        return unresolved;
+    }
+    const range = XLSX.utils.decode_range(sheet['!ref']);
+    for( let c = range.s.c; c <= range.e.c; c++ ) {
+        const column = XLSX.utils.encode_col(c);
+        let above:XLSX.CellObject = undefined;
+        for( let row = firstDataRow; row <= range.e.r+1; row++ ) {
+            const value = sheet[column+row]?.v?.toString().trim().toLowerCase();
+            if( value === 'gestrichen' ) {
+                continue;
+            }
+            if( value === 'do.' ) {
+                if( above?.v?.toString() ) {
+                    sheet[column+row] = {...above};
+                }
+                else {
+                    unresolved.push(column+row);
+                }
+            }
+            above = sheet[column+row];
+        }
+    }
+    return unresolved;
+}
+
 export class TableLoader {
     private colMap:Map<string,string> = new Map();
 

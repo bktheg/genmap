@@ -48,6 +48,9 @@ export class Flur {
     }
 }
 
+// Erste Inhaltszeile von 'Blatt1' unter der Überschrift
+const FIRST_DATA_ROW = 4;
+
 const FLURBUCH_FILES:Map<string,string> = new Map();
 const FLURBUCH:Map<string,Flur> = new Map();
 
@@ -123,7 +126,10 @@ function loadFile(gemeinde:gemeindeType.GemeindeId, flur:number):Flur {
     if( !sheet ) {
         sheet = workbook.Sheets[workbook.SheetNames[0]];
     }
-    let i = 3;
+    for( const cell of XslxUtils.resolveDitto(sheet, FIRST_DATA_ROW) ) {
+        consola.warn(`"do." ohne Inhalt darüber (Zelle ${cell}) in ${path}`);
+    }
+    let i = FIRST_DATA_ROW-1;
     let skipped = 0;
     let lastParzelle:Parzelle = null;
     while(true) {
