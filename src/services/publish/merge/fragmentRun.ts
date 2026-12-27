@@ -402,9 +402,32 @@ async function readOwnVerified(local:fragmentSource.FragmentSource, kreis:string
     return bytes
 }
 
+// below this a halfway line adds nothing, the upload is over in a few seconds
+const HALFWAY_FROM = 20
+
+// One line when half of the files are written
+function halfway(prefix:string, total:number):() => void {
+    let done = 0
+    return () => {
+        done++
+        if( total >= HALFWAY_FROM && done === Math.ceil(total / 2) ) {
+            consola.info(prefix + done + ' von ' + total + ' Dateien geschrieben')
+        }
+    }
+}
+
+function fileCount(count:number):string {
+    return count + (count === 1 ? ' Datei' : ' Dateien')
+}
+
 async function publishKreis(store:Store, local:fragmentSource.FragmentSource, own:OwnKreis, onWritten:(key:string) => void):Promise<void> {
     const toWrite = fragmentPlan.filesToWrite(own.plan)
     const sizes:{ [name:string]:number } = {}
+    const label = 'Kreis ' + own.kreis + ': '
+    const progress = halfway(label, toWrite.length)
+    if( toWrite.length > 0 ) {
+        consola.start(label + 'schreibe die Metadaten-Fragmente (' + fileCount(toWrite.length) + ')')
+    }
     const write = async (name:string) => {
         const bytes = await readOwnVerified(local, own.kreis, name, own.hashes[name])
         const key = objectKeys.fragmentKey(own.kreis, name)
@@ -414,6 +437,7 @@ async function publishKreis(store:Store, local:fragmentSource.FragmentSource, ow
         }
         sizes[name] = bytes.length
         onWritten(key)
+        progress()
     }
     const verify = async (names:string[]) => {
         await concurrency.forEachLimit(names, CONCURRENCY, async (name) => {
@@ -429,6 +453,9 @@ async function publishKreis(store:Store, local:fragmentSource.FragmentSource, ow
     if( toWrite.indexOf('admin.json') >= 0 ) {
         await write('admin.json')
     }
+    if( toWrite.length > 0 ) {
+        consola.start(label + 'prüfe die geschriebenen Dateien')
+    }
     // the manifest is only written after everything it names was found to be there
     await verify(toWrite.filter(name => name !== MANIFEST))
     if( toWrite.indexOf(MANIFEST) >= 0 ) {
@@ -440,6 +467,10 @@ async function publishKreis(store:Store, local:fragmentSource.FragmentSource, ow
 // The per-Gemeinde files at the bucket root: the fragment bytes. Only one writer each, so a conflict aborts.
 async function publishPerGemeinde(store:Store, local:fragmentSource.FragmentSource, legacy:LegacyPrepared, backup:() => legacyRun.RootBackup, onWritten:(key:string) => void):Promise<void> {
     const toWrite = legacy.perGemeinde.new.concat(legacy.perGemeinde.changed).sort(metadataPlan.byCodeUnit)
+    const progress = halfway('Altes Format: ', toWrite.length)
+    if( toWrite.length > 0 ) {
+        consola.start('Altes Format: schreibe die Dateien je Gemeinde (' + fileCount(toWrite.length) + ')')
+    }
     await concurrency.forEachLimit(toWrite, CONCURRENCY, async (name) => {
         const file = legacy.files[name]
         const bytes = await readOwnVerified(local, file.kreis, name, file.sha256)
@@ -453,6 +484,7 @@ async function publishPerGemeinde(store:Store, local:fragmentSource.FragmentSour
             backup().written(name, file.sha256)
         }
         onWritten(name)
+        progress()
         const check = await metadataStore.headObject(store, name)
         if( check === null || check.sha256 !== file.sha256 || check.contentLength !== bytes.length ) {
             throw wrongAfterWrite(name)
@@ -527,6 +559,14 @@ async function publishAssembled(store:Store, prepared:PreparedFragments, options
     const notWritten = (keys:string[]) => {
         const what = subject(keys)
         return what.name + (what.many ? ' wurden' : ' wurde') + (globalsWritten() ? ' nur teilweise' : ' nicht') + ' geschrieben'
+    }
+
+    // reads the fragments of all other Kreise, which takes a moment
+    if( written.length > 0 ) {
+        const keys = assembledKeys(format)
+        const globals = keys.some(legacyPlan.isGlobalFile)
+        const index = keys.indexOf(objectKeys.METADATA_INDEX_KEY) >= 0
+        consola.start('Berechne ' + (!globals ? 'den Metadaten-Index' : 'die globalen Dateien' + (index ? ' und den Metadaten-Index' : '')))
     }
 
     try {

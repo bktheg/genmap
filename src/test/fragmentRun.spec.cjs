@@ -118,6 +118,46 @@ describe('fragmentRun', function () {
         expect(run.changedPaths(first.prepared).slice().sort()).to.deep.equal(first.paths.slice().sort());
     });
 
+    async function collectProgress(action) {
+        var esm = (await import('consola')).consola;
+        var original = { start: esm.start, info: esm.info };
+        var lines = [];
+        esm.start = esm.info = function (text) { lines.push(String(text)); };
+        try { await action(); }
+        finally { esm.start = original.start; esm.info = original.info; }
+        return lines;
+    }
+
+    function addFiles(count) {
+        var files = mf.buildKreisFiles('k1', legacy(), NO_PER_GEMEINDE);
+        for( var i = 1; i <= count; i++ ) { files.set('parzellen_zeta_' + i + '.json', '[]'); }
+        w.writeKreisFragments(base, 'k1', JSON.parse(files.get('admin.json')), files);
+    }
+
+    it('should report the progress of a larger upload in a few lines', async function () {
+        addFiles(40);
+        var lines = await collectProgress(function () { return publishOnce(); });
+        var total = puts().length - 1;
+        expect(lines).to.deep.equal([
+            'Kreis k1: schreibe die Metadaten-Fragmente (' + total + ' Dateien)',
+            'Kreis k1: ' + Math.ceil(total / 2) + ' von ' + total + ' Dateien geschrieben',
+            'Kreis k1: prüfe die geschriebenen Dateien',
+            'Berechne den Metadaten-Index'
+        ]);
+    });
+
+    it('should not report a halfway line for a small upload', async function () {
+        var lines = await collectProgress(function () { return publishOnce(); });
+        expect(lines.filter(function (l) { return l.indexOf(' von ') >= 0; })).to.deep.equal([]);
+        expect(lines).to.have.length(3);
+    });
+
+    it('should report no progress if there is nothing to write', async function () {
+        await publishOnce();
+        var lines = await collectProgress(function () { return publishOnce(); });
+        expect(lines).to.deep.equal([]);
+    });
+
     it('should write nothing in a second run', async function () {
         await publishOnce();
         s3.calls.length = 0;
