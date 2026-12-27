@@ -7,6 +7,7 @@ import { tileDataBounds, WORLD_BOUNDS } from '#kataster/tileExporter';
 import { createBoundsProvider } from '#services/preview/boundsProvider';
 import vectortiles from '#services/preview/vectortiles';
 import { mountMetadata } from '#services/preview/metadataRoutes';
+import { listen } from '#services/preview/listen';
 import { consola } from 'consola';
 
 const katasterPath = process.env.KATASTER_PATH
@@ -65,7 +66,5 @@ export function start():void {
     app.use('/tiles', vectortiles);
     app.use('/adressdaten', express.static(katasterPath+'/out_adressdaten'));
 
-    app.listen(port, () => {
-        console.log(`Preview listening on port ${port}`)
-    })
+    listen(app, port);
 }
