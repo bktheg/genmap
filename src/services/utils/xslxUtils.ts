@@ -51,6 +51,37 @@ export function resolveDitto(sheet:XLSX.WorkSheet, firstDataRow:number):string[]
     return unresolved;
 }
 
+// Löst "do." am Ende einer Eigentümerangabe auf: "Name do." bzw. "Name in do." erhält den Wohnort ("in ..." / "zu ...")
+// der Zelle darüber. Liefert die Zellen, über denen kein Wohnort steht, diese bleiben unverändert.
+export function resolveResidenceDitto(sheet:XLSX.WorkSheet, column:string, firstDataRow:number):string[] {
+    const unresolved:string[] = [];
+    if( !sheet['!ref'] ) {
+        return unresolved;
+    }
+    const lastRow = XLSX.utils.decode_range(sheet['!ref']).e.r+1;
+    let above = '';
+    for( let row = firstDataRow; row <= lastRow; row++ ) {
+        let value:string = sheet[column+row]?.v?.toString() ?? '';
+        if( value.trim().toLowerCase() === 'gestrichen' ) {
+            continue;
+        }
+        const ditto = /^(.*?\S)(\s+(?:in|zu))?\s+do\.\s*$/i.exec(value);
+        if( ditto ) {
+            // letztes "in"/"zu" der Zelle darüber, Namen wie "v. Lilien zu Opherdicke ... in Rausingen" enthalten mehrere
+            const residence = /^.*\s(in|zu)\s+(.+?)\s*$/.exec(above);
+            if( residence && !/^do\.$/i.test(residence[2]) ) {
+                value = `${ditto[1]}${ditto[2] ?? ' '+residence[1]} ${residence[2]}`;
+                sheet[column+row] = { t: 's', v: value };
+            }
+            else {
+                unresolved.push(column+row);
+            }
+        }
+        above = value;
+    }
+    return unresolved;
+}
+
 export class TableLoader {
     private colMap:Map<string,string> = new Map();
 

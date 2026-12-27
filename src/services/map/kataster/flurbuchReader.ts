@@ -129,6 +129,9 @@ function loadFile(gemeinde:gemeindeType.GemeindeId, flur:number):Flur {
     for( const cell of XslxUtils.resolveDitto(sheet, FIRST_DATA_ROW) ) {
         consola.warn(`"do." ohne Inhalt darüber (Zelle ${cell}) in ${path}`);
     }
+    for( const cell of XslxUtils.resolveResidenceDitto(sheet, 'D', FIRST_DATA_ROW) ) {
+        consola.warn(`"do." ohne Wohnort darüber (Zelle ${cell}) in ${path}`);
+    }
     let i = FIRST_DATA_ROW-1;
     let skipped = 0;
     let lastParzelle:Parzelle = null;
