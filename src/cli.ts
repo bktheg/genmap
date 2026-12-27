@@ -115,10 +115,15 @@ const parsedArgs = yargs.default(hideBin(process.argv))
     tileCache.invalidate()
     consola.success('fertig')
 })
-.command('metadata', 'Erzeugt die Metadaten zur Karte (Jsons, Gemeindedefinitionen, Grenzen), dazu die Fragmente pro Kreis in out_metadata_kreise', () => {}, async (argv) => {
+.command('metadata', 'Erzeugt die Metadaten zur Karte im neuen Format (Fragmente pro Kreis und index.json in out_metadata_kreise)', (yargs) => {
+    return yargs.option('legacy', {
+        type: 'boolean',
+        description: 'Schreibt zusätzlich das alte Format nach out_metadata (Grundlage für "publish --metadata")'
+    })
+}, async (argv) => {
     setLogLevel(argv.verbose)
     consola.start('Erzeuge Metadaten')
-    await mapGenerator.generateMetadata()
+    await mapGenerator.generateMetadata({ legacy: !!argv.legacy })
     await tileTables.rebuildTileTables(null)
     tileCache.invalidate()
     consola.success('fertig')
@@ -322,7 +327,7 @@ const parsedArgs = yargs.default(hideBin(process.argv))
         })
         .option('metadata', {
             type: 'boolean',
-            description: 'Nur ohne Kreise: veröffentlicht die Dateien aus KATASTER_PATH/out_metadata, nur geänderte werden hochgeladen'
+            description: 'Nur ohne Kreise: veröffentlicht die Dateien aus KATASTER_PATH/out_metadata (erzeugt von "genmap metadata --legacy"), nur geänderte werden hochgeladen'
         })
         .option('metadata-format', {
             type: 'string',

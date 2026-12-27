@@ -29,7 +29,8 @@ Das Katasterverzeichnis hat folgende Verzeichnisstruktur:
 * net - enthält alle abgeschriebenen Vermessungsunterlagen als Exceldateien
 * urkataster - enthält alle Vermessungsangaben zu einzelnen Parzellen als JSON-Dateien. Wenn zu einer Parzelle eine JSON-Datei existiert hat diese Vorrang vor der abgezeichneten Parzelle.
 * out_mutterrollen - Ausgabeverzeichnis des Tools für die Eigentümerlisten einer Gemeinde
-* out_metadata - Ausgabeverzeichnis für alle Dateien mit Metadaten für dortmund1826.de
+* out_metadata_kreise - Metadaten für dortmund1826.de (Fragmente pro Kreis und index.json), erzeugt von "genmap metadata"
+* out_metadata - Metadaten im alten Format, nur mit "genmap metadata --legacy"
 * out_validation - Ausgabeverzeichnis mit allen Validierungsinformationen
 
 ### Installation

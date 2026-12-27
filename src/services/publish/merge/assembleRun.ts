@@ -89,6 +89,21 @@ export function writeAssembled(outDir:string, files:Map<string, string>):{ writt
     return { written, removed }
 }
 
+// genmap metadata: index.json lies next to the Kreis folders, so that the folder has the layout of metadata/ in the bucket
+const LOCAL_INDEX_FILE = 'index.json'
+
+export function removeLocalIndex(katasterPath:string):void {
+    fs.rmSync(path.join(localFragmentDir(katasterPath), LOCAL_INDEX_FILE), { force: true })
+}
+
+export async function writeLocalIndex(katasterPath:string):Promise<{ kreise:string[], skipped:string[] }> {
+    const dir = localFragmentDir(katasterPath)
+    const { fragments, skipped } = await fragmentSource.loadAllFragmentsReport(fragmentSource.localSource(dir), 'v2')
+    const files = metadataAssemble.assemble(fragments, 'v2')
+    fs.writeFileSync(path.join(dir, LOCAL_INDEX_FILE), files.get(objectKeys.METADATA_INDEX_KEY), 'utf8')
+    return { kreise: fragments.map(f => f.kreis), skipped }
+}
+
 export async function assembleToFolder(source:fragmentSource.FragmentSource, format:metadataAssemble.AssembleFormat, outDir:string):Promise<AssembleResult> {
     const { fragments, skipped } = await fragmentSource.loadAllFragmentsReport(source, format)
     const files = metadataAssemble.assemble(fragments, format)

@@ -12,6 +12,7 @@ import { findPrefixClashes } from '#services/map/kataster/areaFid';
 import * as tileTables from '#services/map/kataster/tileTables'
 import * as mutterrolle from '#services/map/kataster/mutterrolle'
 import { generateUrkatasterInfo } from '#services/map/kataster/urkatasterInfoGenerator';
+import * as assembleRun from '#services/publish/merge/assembleRun'
 import { consola } from 'consola';
 import { createRawDataReader } from './rawDataReader.js';
 
@@ -151,7 +152,8 @@ function calculateNet(net:netReader.NetPoints):Map<string,PointDescriptor> {
     return points;
 }
 
-export async function generateMetadata() {
+export async function generateMetadata(options:{ legacy?:boolean } = {}) {
+    metadataJsonWriter.setLegacyOutput(!!options.legacy);
     await mapWriter.ensureGemeindeZoomSchema();
     await mapWriter.cleanupMetadata();
 
@@ -224,14 +226,17 @@ export async function generateMetadata() {
     consola.start("Schreibe alle Parzellen (JSON)");
     const allParzellenExport = await metadataJsonWriter.writeMetadataAllParzellen(allParzellen)
 
-    // After all legacy files, so that a failure here cannot damage out_metadata
+    // An interrupted run must not leave an index that does not match the fragments
+    assembleRun.removeLocalIndex(process.env.KATASTER_PATH)
     try {
         writeMetadataFragments({ admin: adminExport, allparzellen: allParzellenExport, eigentuemer: eigentuemerExport, bezeichnungen: bezeichnungenExport }, perGemeinde)
     }
     catch( e ) {
-        consola.error("Die Metadaten-Fragmente konnten nicht geschrieben werden; out_metadata ist vollständig geschrieben.")
+        consola.error("Die Metadaten-Fragmente konnten nicht geschrieben werden.")
         throw e
     }
+    const index = await assembleRun.writeLocalIndex(process.env.KATASTER_PATH)
+    consola.success(`index.json für ${index.kreise.length} Kreis(e) geschrieben`)
 }
 
 function writeMetadataFragments(legacy:metadataFragments.LegacyExports, perGemeinde:metadataFragments.PerGemeindeExports):void {

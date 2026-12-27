@@ -6,6 +6,7 @@ import { buildTilejson } from '#kataster/tileLayers';
 import { tileDataBounds, WORLD_BOUNDS } from '#kataster/tileExporter';
 import { createBoundsProvider } from '#services/preview/boundsProvider';
 import vectortiles from '#services/preview/vectortiles';
+import { mountMetadata } from '#services/preview/metadataRoutes';
 import { consola } from 'consola';
 
 const katasterPath = process.env.KATASTER_PATH
@@ -39,6 +40,7 @@ export function start():void {
     app.use(logger('dev'));
     app.use(express.json());
     app.use(express.urlencoded({ extended: false }));
+    mountMetadata(app, katasterPath);
     app.use(express.static(katasterPath+'/out_metadata'));
     app.use('/tilesets', (req, res, next) => {
         if (!req.path.endsWith('tilejson.json')) {

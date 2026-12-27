@@ -9,7 +9,12 @@ import * as haeuserbuchReader from '#kataster/haeuserbuchReader'
 import * as metadataFragments from '#kataster/metadataFragments'
 import { consola } from 'consola'
 
-const katasterPath = process.env.KATASTER_PATH
+// The old format (out_metadata) is only written on request; the exports are always built, the fragments need them
+let legacyOutput = false
+
+export function setLegacyOutput(enabled:boolean):void {
+    legacyOutput = enabled
+}
 
 type InfoExport = {
     t:string // typ
@@ -17,7 +22,10 @@ type InfoExport = {
 }
 
 function writeMetadataJson(fileName:string, data:any) {
-    const dir = katasterPath+"/out_metadata";
+    if( !legacyOutput ) {
+        return;
+    }
+    const dir = process.env.KATASTER_PATH+"/out_metadata";
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(dir+"/"+fileName, metadataFragments.serializeMetadata(data));
 }
